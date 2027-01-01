@@ -1,0 +1,3470 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>營造工程輕量排程系統（離線完整版）</title>
+  <style>
+    /* =========================================================
+       基礎重置與設計變數（零外部 CDN 依賴，file:// 100% 穩定執行）
+       ========================================================= */
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    :root {
+      --row-height: 36px;
+      --header-height: 52px;
+      --bg-header: #1e293b;
+      --bg-surface: #ffffff;
+      --bg-muted: #f1f5f9;
+      --border-color: #cbd5e1;
+      --border-light: #e2e8f0;
+      --text-main: #0f172a;
+      --text-sub: #475569;
+      --primary: #2563eb;
+      --primary-hover: #1d4ed8;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      height: 100%;
+      width: 100%;
+      overflow: hidden;
+      font-family: "Microsoft JhengHei", "微軟正黑體", "PingFang TC", "Segoe UI", sans-serif;
+      font-variant-numeric: tabular-nums;
+      background-color: #f3f4f6;
+      color: var(--text-main);
+      font-size: 13px;
+    }
+
+    body {
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* 自訂捲軸 */
+    ::-webkit-scrollbar {
+      width: 8px;
+      height: 8px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #f1f5f9;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #cbd5e1;
+      border-radius: 4px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #94a3b8;
+    }
+
+    /* =========================================================
+       頂部錯誤提示條
+       ========================================================= */
+    #error-banner {
+      display: none;
+      background-color: #fef2f2;
+      border-bottom: 1px solid #fecaca;
+      color: #991b1b;
+      padding: 6px 14px;
+      font-size: 12px;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-shrink: 0;
+      z-index: 60;
+    }
+    #error-banner.show {
+      display: flex;
+    }
+    #error-banner button {
+      background: #fee2e2;
+      border: 1px solid #fca5a5;
+      color: #991b1b;
+      border-radius: 4px;
+      padding: 2px 8px;
+      cursor: pointer;
+      font-size: 11px;
+    }
+    #error-banner button:hover {
+      background: #fecaca;
+    }
+
+    /* =========================================================
+       頂部工具列
+       ========================================================= */
+    .app-header {
+      background-color: var(--bg-header);
+      color: #ffffff;
+      padding: 8px 12px;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.16);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px 12px;
+      flex-shrink: 0;
+      z-index: 30;
+    }
+
+    .brand-group {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+
+    .brand-title {
+      color: #fbbf24;
+      font-weight: 700;
+      font-size: 15px;
+      letter-spacing: 0.4px;
+      white-space: nowrap;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .divider-v {
+      width: 1px;
+      height: 18px;
+      background-color: #475569;
+    }
+
+    .project-input {
+      background-color: #334155;
+      color: #ffffff;
+      border: 1px solid #475569;
+      border-radius: 5px;
+      padding: 4px 10px;
+      font-size: 13px;
+      font-family: inherit;
+      width: 180px;
+      outline: none;
+    }
+    .project-input:focus {
+      border-color: #fbbf24;
+    }
+
+    .toolbar-group {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .seg-control {
+      display: inline-flex;
+      background-color: #0f172a;
+      border: 1px solid #334155;
+      border-radius: 5px;
+      padding: 2px;
+    }
+
+    .seg-btn {
+      border: none;
+      background: transparent;
+      color: #cbd5e1;
+      padding: 4px 8px;
+      font-size: 12px;
+      font-family: inherit;
+      border-radius: 4px;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: all 0.15s;
+    }
+    .seg-btn:hover {
+      color: #ffffff;
+    }
+    .seg-btn.active-amber {
+      background-color: #f59e0b;
+      color: #0f172a;
+      font-weight: 700;
+    }
+    .seg-btn.active-blue {
+      background-color: #3b82f6;
+      color: #ffffff;
+      font-weight: 700;
+    }
+
+    .btn-row {
+      display: inline-flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .tb-btn {
+      border: 1px solid transparent;
+      border-radius: 5px;
+      padding: 5px 8px;
+      font-size: 12px;
+      font-family: inherit;
+      color: #ffffff;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      white-space: nowrap;
+      transition: background-color 0.15s, transform 0.08s;
+    }
+    .tb-btn:active {
+      transform: translateY(1px);
+    }
+    .btn-slate   { background-color: #334155; border-color: #475569; }
+    .btn-slate:hover { background-color: #475569; }
+    .btn-emerald { background-color: #059669; }
+    .btn-emerald:hover { background-color: #10b981; }
+    .btn-red-hover:hover { background-color: #dc2626; border-color: #dc2626; }
+    .btn-indigo  { background-color: #4f46e5; }
+    .btn-indigo:hover { background-color: #6366f1; }
+    .btn-rose    { background-color: #e11d48; }
+    .btn-rose:hover { background-color: #f43f5e; }
+    .btn-purple  { background-color: #9333ea; }
+    .btn-purple:hover { background-color: #a855f7; }
+    .btn-violet  { background-color: #7c3aed; }
+    .btn-violet:hover { background-color: #8b5cf6; }
+    .btn-blue    { background-color: #2563eb; }
+    .btn-blue:hover { background-color: #3b82f6; }
+    .btn-teal    { background-color: #0d9488; }
+    .btn-teal:hover { background-color: #14b8a6; }
+    .btn-amber   { background-color: #d97706; }
+    .btn-amber:hover { background-color: #f59e0b; }
+    .btn-inactive-toggle { background-color: #475569; border-color: #64748b; }
+    .btn-inactive-toggle:hover { background-color: #64748b; }
+    .btn-inactive-toggle.is-inactive {
+      background-color: #f59e0b;
+      color: #0f172a;
+      font-weight: 700;
+      border-color: #fbbf24;
+    }
+
+    /* =========================================================
+       資訊提示列
+       ========================================================= */
+    .info-bar {
+      background-color: var(--bg-muted);
+      border-bottom: 1px solid var(--border-color);
+      padding: 5px 12px;
+      font-size: 12px;
+      color: var(--text-sub);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+
+    .info-left, .info-right {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .legend-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+    .legend-box {
+      display: inline-block;
+      width: 12px;
+      height: 9px;
+      border-radius: 2px;
+    }
+    .legend-box-dashed {
+      display: inline-block;
+      width: 14px;
+      height: 9px;
+      border-radius: 2px;
+      background-color: rgba(148, 163, 184, 0.18);
+      border: 1.5px dashed #94a3b8;
+    }
+    .legend-line {
+      display: inline-block;
+      width: 2px;
+      height: 12px;
+      background-color: #ef4444;
+    }
+
+    .link-reset {
+      background: none;
+      border: none;
+      color: #dc2626;
+      font-size: 12px;
+      font-family: inherit;
+      cursor: pointer;
+      padding: 0;
+      text-decoration: underline;
+    }
+
+    /* =========================================================
+       主分割視窗
+       ========================================================= */
+    #main-container {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      background-color: #ffffff;
+    }
+
+    #split-pane {
+      flex: 1;
+      display: flex;
+      overflow: hidden;
+      min-height: 0;
+    }
+
+    /* 左側窗格：單一雙向捲動容器，內含單一 <table> + sticky <thead> */
+    #left-pane {
+      width: 780px;
+      min-width: 300px;
+      flex-shrink: 0;
+      display: flex;
+      flex-direction: column;
+      background-color: #ffffff;
+      overflow: hidden;
+      border-right: 1px solid var(--border-color);
+    }
+
+    #left-table-viewport {
+      flex: 1;
+      overflow: auto;
+      min-height: 0;
+      position: relative;
+      background-color: #ffffff;
+    }
+
+    #split-resizer {
+      width: 6px;
+      cursor: col-resize;
+      background-color: #cbd5e1;
+      flex-shrink: 0;
+      z-index: 25;
+      transition: background-color 0.15s;
+    }
+    #split-resizer:hover,
+    #split-resizer.resizing {
+      background-color: #3b82f6;
+    }
+
+    #right-pane {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      background-color: #f8fafc;
+      min-width: 0;
+      position: relative;
+    }
+
+    /* =========================================================
+       左側單一 Table 架構（100% 像素對齊，嚴格鎖定 52px / 36px）
+       ========================================================= */
+    .gantt-table {
+      table-layout: fixed;
+      border-collapse: separate;
+      border-spacing: 0;
+      width: max-content;
+    }
+
+    .gantt-table thead {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+    }
+
+    .gantt-table thead tr {
+      height: var(--header-height);
+      max-height: var(--header-height);
+    }
+
+    .gantt-table thead th {
+      position: relative;
+      background-color: #e2e8f0;
+      color: #334155;
+      font-size: 12px;
+      font-weight: 700;
+      text-align: center;
+      height: var(--header-height);
+      max-height: var(--header-height);
+      line-height: 1.25;
+      padding: 0 4px;
+      border-right: 1px solid var(--border-color);
+      border-bottom: 1px solid var(--border-color);
+      user-select: none;
+      overflow: hidden;
+      white-space: nowrap;
+      text-overflow: ellipsis;
+      vertical-align: middle;
+      cursor: grab;
+      transition: background-color 0.12s, opacity 0.12s;
+    }
+    .gantt-table thead th:active {
+      cursor: grabbing;
+    }
+    .gantt-table thead th.th-dragging {
+      opacity: 0.45;
+      background-color: #cbd5e1;
+    }
+    .gantt-table thead th.th-drop-left {
+      box-shadow: inset 3px 0 0 #2563eb;
+      background-color: #dbeafe;
+    }
+    .gantt-table thead th.th-drop-right {
+      box-shadow: inset -3px 0 0 #2563eb;
+      background-color: #dbeafe;
+    }
+
+    .gantt-table tbody tr {
+      height: var(--row-height);
+      max-height: var(--row-height);
+      cursor: pointer;
+      transition: background-color 0.1s;
+    }
+    .gantt-table tbody tr.row-normal { background-color: #ffffff; }
+    .gantt-table tbody tr.row-normal:hover { background-color: #f8fafc; }
+    .gantt-table tbody tr.row-parent { background-color: #f8fafc; font-weight: 700; }
+    .gantt-table tbody tr.row-selected { background-color: #eff6ff !important; }
+
+    /* 非作用中列樣式 */
+    .gantt-table tbody tr.row-inactive {
+      color: #94a3b8;
+      background-color: #fafafa;
+    }
+    .gantt-table tbody tr.row-inactive input {
+      color: #94a3b8 !important;
+    }
+    .gantt-table tbody tr.row-inactive .task-name-text {
+      color: #94a3b8 !important;
+      text-decoration: line-through;
+    }
+
+    .gantt-table tbody td {
+      height: var(--row-height);
+      max-height: var(--row-height);
+      line-height: var(--row-height);
+      padding: 0;
+      border-right: 1px solid var(--border-color);
+      border-bottom: 1px solid var(--border-light);
+      vertical-align: middle;
+      overflow: hidden;
+      white-space: nowrap;
+      text-overflow: ellipsis;
+      box-sizing: border-box;
+    }
+
+    .col-resizer {
+      position: absolute;
+      top: 0;
+      right: 0;
+      width: 6px;
+      height: 100%;
+      cursor: col-resize;
+      z-index: 5;
+      background: transparent;
+    }
+    .col-resizer:hover,
+    .col-resizer.active {
+      background: rgba(59, 130, 246, 0.55);
+    }
+
+    /* 任務名稱儲存格 */
+    .task-name-cell {
+      display: flex;
+      align-items: center;
+      height: 100%;
+      width: 100%;
+      overflow: hidden;
+      min-width: 0;
+      padding-right: 6px;
+    }
+    .task-toggle-btn {
+      width: 18px;
+      height: 18px;
+      flex-shrink: 0;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      border: none;
+      background: transparent;
+      color: #475569;
+      border-radius: 3px;
+      cursor: pointer;
+      margin-right: 2px;
+      font-size: 10px;
+      padding: 0;
+    }
+    .task-toggle-btn:hover {
+      background-color: #e2e8f0;
+      color: #2563eb;
+    }
+    .task-toggle-spacer {
+      width: 18px;
+      flex-shrink: 0;
+      display: inline-block;
+      margin-right: 2px;
+    }
+    .inactive-badge {
+      display: inline-flex;
+      align-items: center;
+      flex-shrink: 0;
+      background-color: #e2e8f0;
+      color: #64748b;
+      font-size: 10px;
+      font-weight: 600;
+      line-height: 1;
+      padding: 2px 5px;
+      border-radius: 4px;
+      margin-right: 5px;
+      text-decoration: none !important;
+    }
+    .task-name-text {
+      flex: 1;
+      min-width: 0;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      line-height: 26px;
+      height: 26px;
+      padding: 0 4px;
+      border-radius: 3px;
+      cursor: text;
+      font-size: 13px;
+    }
+    .task-name-text:hover {
+      background-color: rgba(255, 255, 255, 0.9);
+      box-shadow: inset 0 0 0 1px #cbd5e1;
+    }
+    .task-name-input {
+      width: 100%;
+      min-width: 0;
+      height: 26px;
+      line-height: 26px;
+      padding: 0 5px;
+      border: 1px solid #2563eb;
+      border-radius: 3px;
+      background-color: #ffffff;
+      font-family: inherit;
+      font-size: 13px;
+      color: #0f172a;
+      outline: none;
+      box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.15);
+    }
+
+    /* 備註儲存格 */
+    .note-cell-wrap {
+      display: flex;
+      align-items: center;
+      height: 100%;
+      width: 100%;
+      padding: 0 6px;
+      overflow: hidden;
+    }
+    .note-text {
+      flex: 1;
+      min-width: 0;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      height: 26px;
+      line-height: 26px;
+      padding: 0 4px;
+      border-radius: 3px;
+      font-size: 12px;
+      color: #475569;
+      cursor: text;
+    }
+    .note-text.is-empty {
+      color: #cbd5e1;
+    }
+    .note-text:hover {
+      background-color: #ffffff;
+      box-shadow: inset 0 0 0 1px #cbd5e1;
+    }
+
+    /* 一般輸入框 */
+    .cell-input {
+      width: 100%;
+      height: 26px;
+      line-height: 26px;
+      padding: 0 4px;
+      border: 1px solid transparent;
+      border-radius: 3px;
+      background: transparent;
+      font-family: inherit;
+      font-size: 12px;
+      font-variant-numeric: tabular-nums;
+      outline: none;
+    }
+    .cell-input-duration {
+      padding: 0 6px;
+      text-align: center;
+    }
+    .cell-input:hover:not(:disabled) {
+      border-color: #cbd5e1;
+      background-color: #ffffff;
+    }
+    .cell-input:focus {
+      border-color: #2563eb;
+      background-color: #ffffff;
+      box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.15);
+    }
+    .cell-input:disabled {
+      color: #111827;
+      background: transparent;
+      border-color: transparent;
+      cursor: default;
+    }
+
+    .cell-center { text-align: center; }
+    .cell-right { text-align: right; }
+    .cell-id {
+      text-align: center;
+      font-size: 12px;
+      color: #64748b;
+    }
+    .cell-id:hover {
+      background-color: #e0e7ff;
+      color: #4338ca;
+    }
+    .cell-wbs {
+      text-align: center;
+      font-size: 11px;
+      font-family: Consolas, Monaco, monospace;
+      color: #475569;
+      padding: 0 4px;
+    }
+    .cell-pred-input {
+      font-family: Consolas, Monaco, monospace;
+      color: #1d4ed8;
+      text-align: center;
+    }
+    .progress-wrap {
+      display: flex;
+      align-items: center;
+      height: 100%;
+      padding: 0 4px;
+    }
+    .progress-unit {
+      font-size: 10px;
+      color: #94a3b8;
+      padding-left: 2px;
+      flex-shrink: 0;
+    }
+    .action-wrap {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      height: 100%;
+    }
+    .icon-btn {
+      border: none;
+      background: transparent;
+      cursor: pointer;
+      padding: 3px 5px;
+      border-radius: 4px;
+      font-size: 13px;
+      line-height: 1;
+    }
+    .icon-btn:hover {
+      background-color: #e2e8f0;
+    }
+
+    /* =========================================================
+       右側甘特圖（單一雙向捲動視口）
+       ========================================================= */
+    .header-h {
+      height: var(--header-height);
+      min-height: var(--header-height);
+      max-height: var(--header-height);
+    }
+
+    #gantt-header-viewport {
+      flex-shrink: 0;
+      overflow: hidden;
+      background-color: #e2e8f0;
+      border-bottom: 1px solid var(--border-color);
+      position: relative;
+      user-select: none;
+    }
+
+    #gantt-header {
+      position: relative;
+    }
+
+    #gantt-body-viewport {
+      flex: 1;
+      overflow: auto;
+      position: relative;
+      background-color: #ffffff;
+      min-height: 0;
+    }
+
+    #gantt-grid {
+      position: relative;
+    }
+
+    .gantt-pannable {
+      cursor: grab;
+    }
+    .gantt-panning,
+    .gantt-panning * {
+      cursor: grabbing !important;
+      user-select: none !important;
+    }
+
+    .gantt-month-cell {
+      position: absolute;
+      top: 0;
+      height: 26px;
+      border-right: 1px solid #cbd5e1;
+      border-bottom: 1px solid #cbd5e1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 12px;
+      font-weight: 700;
+      color: #334155;
+      background-color: #e2e8f0;
+    }
+
+    .gantt-day-cell {
+      position: absolute;
+      top: 26px;
+      height: 26px;
+      border-right: 1px solid #cbd5e1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      font-size: 10px;
+      line-height: 1.1;
+      background-color: #f1f5f9;
+      color: #334155;
+    }
+    .gantt-day-cell.weekend {
+      background-color: #cbd5e1;
+      color: #64748b;
+    }
+
+    .gantt-weekend-col {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      background-color: rgba(226, 232, 240, 0.55);
+      pointer-events: none;
+    }
+
+    .gantt-selected-row {
+      position: absolute;
+      left: 0;
+      right: 0;
+      background-color: rgba(219, 234, 254, 0.45);
+      pointer-events: none;
+    }
+
+    .gantt-today-line {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      width: 2px;
+      background-color: #ef4444;
+      z-index: 20;
+      pointer-events: none;
+    }
+    .gantt-today-badge {
+      position: absolute;
+      top: 0;
+      left: 50%;
+      transform: translateX(-50%);
+      background-color: #ef4444;
+      color: #ffffff;
+      font-size: 9px;
+      padding: 1px 4px;
+      border-radius: 2px;
+      white-space: nowrap;
+    }
+
+    /* 甘特圖橫條 */
+    .gantt-bar-task {
+      position: absolute;
+      height: 20px;
+      border-radius: 4px;
+      background-color: #93c5fd;
+      border: 1px solid rgba(37, 99, 235, 0.45);
+      cursor: grab;
+      user-select: none;
+      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.18);
+      z-index: 10;
+    }
+    .gantt-bar-task:hover {
+      box-shadow: 0 2px 6px rgba(37, 99, 235, 0.4);
+    }
+    .gantt-bar-task:active {
+      cursor: grabbing;
+    }
+    .gantt-bar-progress {
+      height: 100%;
+      background-color: #1d4ed8;
+      pointer-events: none;
+    }
+
+    /* 非作用中任務橫條（空心虛線框） */
+    .gantt-bar-inactive {
+      background-color: rgba(148, 163, 184, 0.15) !important;
+      border: 1.5px dashed #94a3b8 !important;
+      box-shadow: none !important;
+    }
+    .gantt-bar-inactive .gantt-bar-progress {
+      background-color: rgba(148, 163, 184, 0.35);
+    }
+    .gantt-bar-inactive .gantt-bar-label {
+      color: #94a3b8 !important;
+      font-style: italic;
+    }
+
+    .gantt-bar-label {
+      position: absolute;
+      left: 100%;
+      margin-left: 8px;
+      top: 0;
+      font-size: 12px;
+      color: #334155;
+      white-space: nowrap;
+      pointer-events: none;
+      line-height: 18px;
+    }
+
+    .resize-handle {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      width: 8px;
+      cursor: ew-resize;
+      z-index: 12;
+    }
+    .resize-handle-left { left: 0; border-radius: 4px 0 0 4px; }
+    .resize-handle-right { right: 0; border-radius: 0 4px 4px 0; }
+
+    /* 摘要任務括號條 */
+    .gantt-bar-summary {
+      position: absolute;
+      height: 10px;
+      background-color: #1f2937;
+      border-radius: 2px;
+      user-select: none;
+      z-index: 8;
+    }
+    .gantt-bar-summary::before,
+    .gantt-bar-summary::after {
+      content: "";
+      position: absolute;
+      top: 10px;
+      width: 0;
+      height: 0;
+      border-top: 6px solid #1f2937;
+    }
+    .gantt-bar-summary::before {
+      left: 0;
+      border-right: 6px solid transparent;
+    }
+    .gantt-bar-summary::after {
+      right: 0;
+      border-left: 6px solid transparent;
+    }
+    .gantt-summary-progress {
+      height: 100%;
+      background-color: #10b981;
+      border-radius: 2px 0 0 2px;
+    }
+    .gantt-bar-summary.summary-inactive {
+      background-color: rgba(148, 163, 184, 0.25);
+      border: 1.5px dashed #94a3b8;
+    }
+    .gantt-bar-summary.summary-inactive::before,
+    .gantt-bar-summary.summary-inactive::after {
+      border-top-color: #94a3b8;
+    }
+    .gantt-summary-label {
+      position: absolute;
+      left: 100%;
+      margin-left: 8px;
+      top: -4px;
+      font-size: 12px;
+      font-weight: 700;
+      color: #1e293b;
+      white-space: nowrap;
+      pointer-events: none;
+    }
+
+    /* 捲動至任務高亮脈衝動畫 */
+    @keyframes ganttPulse {
+      0%   { box-shadow: 0 0 0 0 rgba(245, 158, 11, 0.9), 0 0 12px rgba(245, 158, 11, 0.8); transform: scaleY(1.18); }
+      50%  { box-shadow: 0 0 0 10px rgba(245, 158, 11, 0), 0 0 18px rgba(245, 158, 11, 0.9); transform: scaleY(1.18); }
+      100% { box-shadow: 0 0 0 0 rgba(245, 158, 11, 0); transform: scaleY(1); }
+    }
+    .gantt-bar-pulse {
+      animation: ganttPulse 0.85s ease-out 2;
+      z-index: 25 !important;
+    }
+
+    #gantt-links-svg {
+      position: absolute;
+      top: 0;
+      left: 0;
+      pointer-events: none;
+      z-index: 6;
+    }
+
+    /* =========================================================
+       任務資訊 - 多分頁設定彈窗（一般 / 前置任務 / 備註）
+       ========================================================= */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background-color: rgba(15, 23, 42, 0.52);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 50;
+      padding: 16px;
+    }
+    .modal-backdrop.open {
+      display: flex;
+    }
+    .modal-box {
+      background-color: #f0f0f0;
+      border: 1px solid #94a3b8;
+      border-radius: 6px;
+      box-shadow: 0 20px 40px rgba(0, 0, 0, 0.3);
+      width: 100%;
+      max-width: 680px;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    .modal-header {
+      background-color: #1e293b;
+      color: #ffffff;
+      padding: 10px 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-weight: 700;
+    }
+    .modal-close {
+      background: none;
+      border: none;
+      color: #cbd5e1;
+      font-size: 18px;
+      cursor: pointer;
+    }
+    .modal-close:hover {
+      color: #ffffff;
+    }
+    .modal-tabs {
+      background-color: #e5e5e5;
+      border-bottom: 1px solid #cbd5e1;
+      padding: 8px 12px 0;
+      display: flex;
+      gap: 4px;
+      font-size: 12px;
+    }
+    .modal-tab-btn {
+      padding: 6px 14px;
+      background: #e2e8f0;
+      border: 1px solid #cbd5e1;
+      border-bottom: none;
+      border-radius: 4px 4px 0 0;
+      color: #475569;
+      cursor: pointer;
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: 600;
+    }
+    .modal-tab-btn:hover {
+      background: #f1f5f9;
+      color: #0f172a;
+    }
+    .modal-tab-btn.active {
+      background: #ffffff;
+      color: #1e293b;
+      font-weight: 700;
+      margin-bottom: -1px;
+      padding-bottom: 7px;
+    }
+    .modal-body {
+      padding: 16px;
+      background: #ffffff;
+      min-height: 290px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .modal-pane {
+      display: none;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .modal-pane.active {
+      display: flex;
+    }
+    .form-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px 16px;
+    }
+    .form-group {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .form-group.full {
+      grid-column: 1 / -1;
+    }
+    .form-label {
+      font-size: 12px;
+      font-weight: 600;
+      color: #334155;
+    }
+    .form-control {
+      padding: 6px 10px;
+      border: 1px solid #cbd5e1;
+      border-radius: 4px;
+      font-family: inherit;
+      font-size: 13px;
+      color: #0f172a;
+      outline: none;
+    }
+    .form-control:focus {
+      border-color: #2563eb;
+      box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.15);
+    }
+    .form-control:disabled {
+      background-color: #f1f5f9;
+      color: #64748b;
+      cursor: not-allowed;
+    }
+    .inactive-check-box {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      background-color: #fffbeb;
+      border: 1px solid #fcd34d;
+      border-radius: 6px;
+      padding: 10px 12px;
+      cursor: pointer;
+    }
+    .inactive-check-box input[type="checkbox"] {
+      width: 16px;
+      height: 16px;
+      margin-top: 2px;
+      cursor: pointer;
+      accent-color: #d97706;
+    }
+    .modal-summary-strip {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 16px;
+      background: #f8fafc;
+      border: 1px solid #e2e8f0;
+      border-radius: 5px;
+      padding: 8px 12px;
+    }
+    .modal-table-wrap {
+      border: 1px solid #cbd5e1;
+      border-radius: 4px;
+      max-height: 210px;
+      overflow-y: auto;
+    }
+    .modal-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12px;
+    }
+    .modal-table th,
+    .modal-table td {
+      padding: 6px 8px;
+      border-bottom: 1px solid #e2e8f0;
+      border-right: 1px solid #e2e8f0;
+    }
+    .modal-table th {
+      background-color: #f1f5f9;
+      text-align: left;
+      position: sticky;
+      top: 0;
+    }
+    .modal-table select,
+    .modal-table input {
+      width: 100%;
+      padding: 4px 6px;
+      border: 1px solid #cbd5e1;
+      border-radius: 3px;
+      font-family: inherit;
+      font-size: 12px;
+    }
+    .modal-notes-textarea {
+      width: 100%;
+      min-height: 200px;
+      padding: 10px 12px;
+      border: 1px solid #cbd5e1;
+      border-radius: 5px;
+      font-family: inherit;
+      font-size: 13px;
+      line-height: 1.6;
+      resize: vertical;
+      outline: none;
+    }
+    .modal-notes-textarea:focus {
+      border-color: #2563eb;
+      box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.15);
+    }
+    .modal-tip {
+      font-size: 11px;
+      color: #475569;
+      background-color: #fffbeb;
+      border: 1px solid #fde68a;
+      border-radius: 4px;
+      padding: 8px 10px;
+      line-height: 1.5;
+    }
+    .modal-footer {
+      background-color: #f0f0f0;
+      border-top: 1px solid #cbd5e1;
+      padding: 10px 16px;
+      display: flex;
+      justify-content: flex-end;
+      gap: 8px;
+    }
+    .btn-modal-primary {
+      background-color: #2563eb;
+      color: #ffffff;
+      border: none;
+      border-radius: 4px;
+      padding: 6px 18px;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .btn-modal-primary:hover { background-color: #1d4ed8; }
+    .btn-modal-cancel {
+      background-color: #ffffff;
+      color: #334155;
+      border: 1px solid #cbd5e1;
+      border-radius: 4px;
+      padding: 6px 18px;
+      font-size: 12px;
+      cursor: pointer;
+    }
+    .btn-modal-cancel:hover { background-color: #f1f5f9; }
+
+    /* Toast 提示 */
+    #toast {
+      position: fixed;
+      bottom: 16px;
+      right: 16px;
+      background-color: #1e293b;
+      color: #ffffff;
+      font-size: 13px;
+      padding: 8px 16px;
+      border-radius: 8px;
+      box-shadow: 0 8px 20px rgba(0, 0, 0, 0.25);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.25s;
+      z-index: 70;
+    }
+    #toast.show {
+      opacity: 1;
+    }
+
+    .hidden-input {
+      display: none;
+    }
+
+    @media (max-width: 1024px) {
+      #left-pane {
+        width: 55%;
+      }
+    }
+
+    @media print {
+      html, body {
+        overflow: visible !important;
+        height: auto !important;
+        background: #ffffff !important;
+      }
+      .no-print {
+        display: none !important;
+      }
+      #main-container, #split-pane, #left-pane, #right-pane, #left-table-viewport, #gantt-header-viewport, #gantt-body-viewport {
+        overflow: visible !important;
+        height: auto !important;
+        max-height: none !important;
+      }
+      #split-pane {
+        display: flex !important;
+        flex-direction: row !important;
+      }
+      @page {
+        size: landscape;
+        margin: 8mm;
+      }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- 頂部錯誤提示條 -->
+  <div id="error-banner" class="no-print">
+    <span id="error-banner-text"></span>
+    <button type="button" onclick="hideErrorBanner()">關閉提示</button>
+  </div>
+
+  <!-- 頂部工具列 -->
+  <header class="app-header">
+    <div class="brand-group">
+      <div class="brand-title">
+        <span>🏗️</span>
+        <span>營造工程輕量排程系統</span>
+      </div>
+      <div class="divider-v"></div>
+      <input
+        id="project-name-input"
+        type="text"
+        value="集合住宅新建工程"
+        class="project-input"
+        title="點擊編輯專案名稱"
+      />
+    </div>
+
+    <div class="toolbar-group no-print">
+      <!-- 日曆天 / 工作天 -->
+      <div class="seg-control">
+        <button id="btn-cal-calendar" type="button" class="seg-btn" onclick="setCalendarMode('calendar')">日曆天</button>
+        <button id="btn-cal-work" type="button" class="seg-btn" onclick="setCalendarMode('work')">工作天</button>
+      </div>
+
+      <!-- 日 / 週 / 月 縮放 -->
+      <div class="seg-control">
+        <button id="btn-zoom-day" type="button" class="seg-btn" onclick="setZoom('day')">日</button>
+        <button id="btn-zoom-week" type="button" class="seg-btn" onclick="setZoom('week')">週</button>
+        <button id="btn-zoom-month" type="button" class="seg-btn" onclick="setZoom('month')">月</button>
+      </div>
+
+      <!-- 任務與 WBS 操作 -->
+      <div class="btn-row">
+        <button type="button" class="tb-btn btn-emerald" onclick="addTask()" title="新增任務">＋ 新增</button>
+        <button type="button" class="tb-btn btn-slate btn-red-hover" onclick="deleteSelected()" title="刪除選取任務">🗑️</button>
+        <button id="btn-toggle-inactive" type="button" class="tb-btn btn-inactive-toggle" onclick="toggleSelectedInactive()" title="切換選取任務為作用中／非作用中（不計入工期，僅作內業提醒）">🚫 非作用中</button>
+        <button type="button" class="tb-btn btn-slate" onclick="moveSelected(-1)" title="上移選取任務">⬆</button>
+        <button type="button" class="tb-btn btn-slate" onclick="moveSelected(1)" title="下移選取任務">⬇</button>
+        <button type="button" class="tb-btn btn-slate" onclick="outdentSelected()" title="凸排（無層級限制）">⬅ 凸排</button>
+        <button type="button" class="tb-btn btn-slate" onclick="indentSelected()" title="縮排（無層級限制）">➡ 縮排</button>
+        <button type="button" class="tb-btn btn-slate" onclick="expandAll()" title="全部展開">⏬ 展開</button>
+        <button type="button" class="tb-btn btn-slate" onclick="collapseAll()" title="全部收合">⏫ 收合</button>
+      </div>
+
+      <!-- 定位與檔案匯出入 -->
+      <div class="btn-row">
+        <button type="button" class="tb-btn btn-indigo" onclick="scrollToSelectedTask()" title="捲動至目前選取的任務 (Ctrl+Shift+F5)">🎯 捲動至任務</button>
+        <button type="button" class="tb-btn btn-rose" onclick="scrollToToday()" title="捲動至今日紅線">📍 今日</button>
+
+        <button type="button" class="tb-btn btn-purple" onclick="document.getElementById('xml-file-input').click()" title="匯入 Microsoft Project (.xml) 檔案">📥 匯入 XML</button>
+        <input id="xml-file-input" type="file" accept=".xml" class="hidden-input" onchange="importMSProjectXML(event)" />
+
+        <button type="button" class="tb-btn btn-violet" onclick="exportMSProjectXML()" title="匯出為 Microsoft Project 標準 (.xml) 檔案">📤 匯出 XML</button>
+
+        <button type="button" class="tb-btn btn-blue" onclick="saveJSON()" title="儲存為 JSON 檔">💾 JSON</button>
+        <button type="button" class="tb-btn btn-slate" onclick="document.getElementById('json-file-input').click()" title="讀取 JSON 檔">📂 讀取</button>
+        <input id="json-file-input" type="file" accept=".json" class="hidden-input" onchange="loadJSON(event)" />
+
+        <button type="button" class="tb-btn btn-teal" onclick="exportCSV()" title="匯出 Excel 可直接開啟的 CSV">📊 CSV</button>
+        <button type="button" class="tb-btn btn-amber" onclick="window.print()" title="列印或轉存 PDF">🖨️ 列印</button>
+      </div>
+    </div>
+  </header>
+
+  <!-- 資訊提示列 -->
+  <div class="info-bar no-print">
+    <div class="info-left">
+      <span id="summary-info" style="font-weight: 600; color: #334155;">總工期計算中...</span>
+      <span>💡 拖曳表頭可自由調整欄位順序｜表頭右緣可拉寬｜點擊名稱/備註可編輯｜右側空白處<b>按住拖曳</b>可平移</span>
+    </div>
+    <div class="info-right">
+      <span class="legend-item"><span class="legend-box" style="background:#1f2937;"></span>摘要</span>
+      <span class="legend-item"><span class="legend-box" style="background:#1d4ed8;"></span>已完成</span>
+      <span class="legend-item"><span class="legend-box" style="background:#93c5fd;"></span>未完成</span>
+      <span class="legend-item"><span class="legend-box-dashed"></span>非作用中</span>
+      <span class="legend-item"><span class="legend-line"></span>今日</span>
+      <button type="button" class="link-reset" style="color:#2563eb;" onclick="resetColumns()" title="恢復預設欄位順序與寬度">↺ 重設欄位</button>
+      <button type="button" class="link-reset" onclick="resetDemoData()">重設範例</button>
+    </div>
+  </div>
+
+  <!-- 主分割區 -->
+  <main id="main-container">
+    <div id="split-pane">
+
+      <!-- 左側：強制單一 Table 架構（<colgroup> + 動態 sticky <thead> + <tbody>） -->
+      <section id="left-pane">
+        <div id="left-table-viewport">
+          <table id="left-main-table" class="gantt-table">
+            <colgroup id="left-table-colgroup"></colgroup>
+            <thead id="left-thead"></thead>
+            <tbody id="left-tbody"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- 可拖拉中間分隔線 -->
+      <div id="split-resizer" class="no-print" title="拖拉調整左右視窗寬度"></div>
+
+      <!-- 右側：單一雙向捲動視口甘特圖 -->
+      <section id="right-pane">
+        <div id="gantt-header-viewport" class="header-h gantt-pannable">
+          <div id="gantt-header" class="header-h"></div>
+        </div>
+        <div id="gantt-body-viewport" class="gantt-pannable">
+          <div id="gantt-grid"></div>
+        </div>
+      </section>
+
+    </div>
+  </main>
+
+  <!-- 任務資訊 - 多分頁設定彈窗（一般 / 前置任務 / 備註） -->
+  <div id="task-info-modal" class="modal-backdrop no-print">
+    <div class="modal-box">
+      <div class="modal-header">
+        <span id="modal-header-title">⚙️ 任務資訊</span>
+        <button type="button" class="modal-close" onclick="closeTaskModal()">×</button>
+      </div>
+      <div class="modal-tabs">
+        <button id="tab-btn-general" type="button" class="modal-tab-btn" onclick="switchModalTab('general')">一般</button>
+        <button id="tab-btn-pred" type="button" class="modal-tab-btn" onclick="switchModalTab('pred')">前置任務</button>
+        <button id="tab-btn-notes" type="button" class="modal-tab-btn" onclick="switchModalTab('notes')">備註 (附註)</button>
+      </div>
+      <div class="modal-body">
+
+        <!-- 分頁 1：一般 -->
+        <div id="modal-pane-general" class="modal-pane">
+          <div class="form-grid">
+            <div class="form-group full">
+              <label class="form-label" for="modal-input-name">任務名稱(N)：</label>
+              <input id="modal-input-name" type="text" class="form-control" />
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="modal-input-duration">工期(天)：</label>
+              <input id="modal-input-duration" type="number" min="1" class="form-control" />
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="modal-input-progress">完成百分比(%)：</label>
+              <input id="modal-input-progress" type="number" min="0" max="100" class="form-control" />
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="modal-input-start">開始日期(S)：</label>
+              <input id="modal-input-start" type="date" class="form-control" />
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="modal-input-end">完成日期(F)：</label>
+              <input id="modal-input-end" type="date" class="form-control" />
+            </div>
+            <div class="form-group full">
+              <label class="inactive-check-box" for="modal-input-inactive">
+                <input id="modal-input-inactive" type="checkbox" />
+                <div>
+                  <div style="font-weight:700; color:#92400e; font-size:13px;">非作用中 (Inactive) — 不計入工期與進度，僅作時間點提醒</div>
+                  <div style="font-size:11px; color:#78350f; margin-top:2px;">勾選後，此任務將不納入父摘要任務與專案總工期計算，且不會推動其他作用中任務，適合用於工務所內業提醒（如：審閱鋼筋下單、材料送審）。</div>
+                </div>
+              </label>
+            </div>
+          </div>
+        </div>
+
+        <!-- 分頁 2：前置任務 -->
+        <div id="modal-pane-pred" class="modal-pane">
+          <div class="modal-summary-strip">
+            <div><span style="color:#475569;">任務：</span><strong id="modal-pred-task-name"></strong></div>
+            <div><span style="color:#475569;">工期：</span><strong id="modal-pred-task-duration" style="color:#1d4ed8;"></strong></div>
+          </div>
+
+          <div id="modal-pred-summary-warn" class="modal-tip" style="display:none;">
+            ℹ️ 此列為摘要任務（母任務），起訖日期由子任務自動彙總，無法設定前置任務。
+          </div>
+
+          <div id="modal-pred-editor-area" style="display:flex; flex-direction:column; gap:10px;">
+            <div style="display:flex; align-items:center; justify-content:space-between; font-size:12px; color:#475569;">
+              <span>前置任務(P)：</span>
+              <button type="button" class="tb-btn btn-emerald" onclick="addModalPredRow()">＋ 新增一筆前置任務</button>
+            </div>
+
+            <div class="modal-table-wrap">
+              <table class="modal-table">
+                <thead>
+                  <tr>
+                    <th style="width:60px; text-align:center;">識別碼</th>
+                    <th>任務名稱</th>
+                    <th style="width:150px;">類型</th>
+                    <th style="width:90px; text-align:center;">延隔時間</th>
+                    <th style="width:50px; text-align:center;">刪除</th>
+                  </tr>
+                </thead>
+                <tbody id="modal-pred-tbody"></tbody>
+              </table>
+            </div>
+
+            <div class="modal-tip">
+              💡 <b>延隔時間說明：</b>輸入正數代表延後（如 <code>+2d</code>）；輸入負數代表超前重疊（如 <code>-1d</code>）。若指向「非作用中」任務，排程計算時將自動忽略該前置限制。
+            </div>
+          </div>
+        </div>
+
+        <!-- 分頁 3：備註 (附註) -->
+        <div id="modal-pane-notes" class="modal-pane">
+          <div class="form-group">
+            <label class="form-label" for="modal-input-notes">備註 / 附註說明（記錄工期特別久的原因、工程特例、變更設計備忘）：</label>
+            <textarea id="modal-input-notes" class="modal-notes-textarea" placeholder="請輸入工程備註說明...（支援多行文字，儲存後會直接顯示在表格最右側「備註」欄位）"></textarea>
+          </div>
+        </div>
+
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn-modal-primary" onclick="saveTaskModal()">確定</button>
+        <button type="button" class="btn-modal-cancel" onclick="closeTaskModal()">取消</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast 提示 -->
+  <div id="toast" class="no-print"></div>
+
+  <script>
+    // =========================================================
+    // 1. 全域狀態、欄位順序/寬度設定與 4 層深度集合住宅新建工程範例
+    // =========================================================
+    const STORAGE_KEY = 'construction_gantt_v8_data';
+    const ROW_HEIGHT = 36;
+
+    const DEFAULT_COL_ORDER = [
+      'id', 'wbs', 'name', 'duration', 'start', 'end',
+      'predecessors', 'progress', 'scrollTo', 'settings', 'notes'
+    ];
+
+    const COL_META = {
+      id:           { label: 'ID',       title: '拖曳可換位；雙擊列號可捲動至該任務', noPrint: false },
+      wbs:          { label: 'WBS',      title: '拖曳可換位', noPrint: false },
+      name:         { label: '任務名稱', title: '拖曳可換位', noPrint: false },
+      duration:     { label: '工期(天)', title: '拖曳可換位', noPrint: false },
+      start:        { label: '開始日期', title: '拖曳可換位', noPrint: false },
+      end:          { label: '完成日期', title: '拖曳可換位', noPrint: false },
+      predecessors: { label: '前置任務', title: '拖曳可換位；雙擊儲存格開啟前置任務設定', noPrint: false },
+      progress:     { label: '進度%',    title: '拖曳可換位', noPrint: false },
+      scrollTo:     { label: '定位',     title: '拖曳可換位；點擊 🎯 捲動至任務', noPrint: true },
+      settings:     { label: '設定',     title: '拖曳可換位；點擊 ⚙️ 開啟任務資訊', noPrint: true },
+      notes:        { label: '備註',     title: '拖曳可換位；點擊編輯，雙擊開啟備註分頁', noPrint: false }
+    };
+
+    const DEFAULT_COL_WIDTHS = {
+      id: 46,
+      wbs: 78,
+      name: 250,
+      duration: 74,
+      start: 118,
+      end: 118,
+      predecessors: 96,
+      progress: 76,
+      scrollTo: 48,
+      settings: 48,
+      notes: 220
+    };
+
+    let state = {
+      projectName: '集合住宅新建工程',
+      calendarMode: 'work', // 'calendar' | 'work'
+      zoom: 'day',          // 'day' | 'week' | 'month'
+      selectedId: null,
+      editingNameUid: null,
+      editingNoteUid: null,
+      columnOrder: DEFAULT_COL_ORDER.slice(),
+      colWidths: Object.assign({}, DEFAULT_COL_WIDTHS),
+      tasks: []
+    };
+
+    let draggingColKey = null;
+    let isResizingCol = false;
+    let modalTargetIndex = null;
+    let modalActiveTab = 'general';
+    let modalPredRows = [];
+    let cycleWarned = false;
+
+    function createDefaultTasks() {
+      return [
+        { uid: 't1',  name: '集合住宅新建工程', level: 0, duration: 1, start: '2026-12-28', end: '', pred: '', progress: 0, collapsed: false, inactive: false, notes: '地下1層、地上3層 RC 構造集合住宅' },
+        { uid: 't2',  name: '地下室結構工程', level: 1, duration: 1, start: '', end: '', pred: '', progress: 0, collapsed: false, inactive: false, notes: '' },
+        { uid: 't3',  name: 'B1F結構體工程', level: 2, duration: 1, start: '', end: '', pred: '', progress: 0, collapsed: false, inactive: false, notes: '' },
+        { uid: 't4',  name: 'B1F柱牆綁紮', level: 3, duration: 5, start: '2026-12-28', end: '', pred: '', progress: 100, collapsed: false, inactive: false, notes: '含耐震箍筋與雙層雙向配筋檢驗' },
+        { uid: 't5',  name: 'B1F半牆模板', level: 3, duration: 4, start: '', end: '', pred: '4FS+2d', progress: 80, collapsed: false, inactive: false, notes: '需等結構技師查驗鋼筋完成 2 天後封模' },
+        { uid: 't6',  name: 'B1F機電配管', level: 3, duration: 4, start: '', end: '', pred: '4SS+1d', progress: 90, collapsed: false, inactive: false, notes: '水電同步進場預埋套管' },
+        { uid: 't7',  name: 'B1F混凝土澆置與養護', level: 3, duration: 4, start: '', end: '', pred: '5,6FF+1d', progress: 40, collapsed: false, inactive: false, notes: '4000psi 抗滲混凝土，澆置後濕治養護 3 天' },
+
+        { uid: 't8',  name: '地上層結構體工程', level: 1, duration: 1, start: '', end: '', pred: '', progress: 0, collapsed: false, inactive: false, notes: '' },
+        { uid: 't9',  name: '1F結構體工程', level: 2, duration: 1, start: '', end: '', pred: '', progress: 0, collapsed: false, inactive: false, notes: '' },
+        { uid: 't10', name: '審閱鋼筋下單(1F柱牆-內業提醒)', level: 3, duration: 3, start: '2027-01-06', end: '', pred: '', progress: 0, collapsed: false, inactive: true, notes: '工務所內業提醒：提前核對 1F 鋼筋撿料單，不計入正式工期' },
+        { uid: 't11', name: '1F柱牆鋼筋模板', level: 3, duration: 8, start: '', end: '', pred: '7FS+1d', progress: 0, collapsed: false, inactive: false, notes: '挑高大廳 4.2m，模板支撐加強故工期多估 2 天' },
+        { uid: 't12', name: '1F樓版澆置與養護', level: 3, duration: 5, start: '', end: '', pred: '11FS+0d', progress: 0, collapsed: false, inactive: false, notes: '' },
+
+        { uid: 't13', name: '2F結構體工程', level: 2, duration: 1, start: '', end: '', pred: '', progress: 0, collapsed: false, inactive: false, notes: '' },
+        { uid: 't14', name: '2F柱牆鋼筋模板', level: 3, duration: 8, start: '', end: '', pred: '12FS+1d', progress: 0, collapsed: false, inactive: false, notes: '' },
+        { uid: 't15', name: '2F樓版澆置與養護', level: 3, duration: 5, start: '', end: '', pred: '14FS+0d', progress: 0, collapsed: false, inactive: false, notes: '' },
+
+        { uid: 't16', name: '3F結構體工程', level: 2, duration: 1, start: '', end: '', pred: '', progress: 0, collapsed: false, inactive: false, notes: '' },
+        { uid: 't17', name: '磁磚與鋁窗材料送審(內業提醒)', level: 3, duration: 5, start: '2027-02-08', end: '', pred: '', progress: 0, collapsed: false, inactive: true, notes: '提醒採購與業主確認磁磚色號，避免裝修階段斷料' },
+        { uid: 't18', name: '3F柱牆鋼筋模板', level: 3, duration: 8, start: '', end: '', pred: '15FS+1d', progress: 0, collapsed: false, inactive: false, notes: '' },
+        { uid: 't19', name: '3F樓版澆置與養護', level: 3, duration: 5, start: '', end: '', pred: '18FS+0d', progress: 0, collapsed: false, inactive: false, notes: '' },
+
+        { uid: 't20', name: '室內裝修與收尾工程', level: 1, duration: 1, start: '', end: '', pred: '', progress: 0, collapsed: false, inactive: false, notes: '' },
+        { uid: 't21', name: '泥作與隔間工程', level: 2, duration: 1, start: '', end: '', pred: '', progress: 0, collapsed: false, inactive: false, notes: '' },
+        { uid: 't22', name: '全棟隔間磚牆砌築', level: 3, duration: 12, start: '', end: '', pred: '19FS+2d', progress: 0, collapsed: false, inactive: false, notes: '因客戶變更 2F 隔間牆位置，預留修改緩衝 3 天' },
+        { uid: 't23', name: '牆面打底與水泥粉刷', level: 3, duration: 14, start: '', end: '', pred: '22FS-2d', progress: 0, collapsed: false, inactive: false, notes: '' },
+        { uid: 't24', name: '油漆與竣工清潔驗收', level: 2, duration: 10, start: '', end: '', pred: '23FS+1d', progress: 0, collapsed: false, inactive: false, notes: '' }
+      ];
+    }
+
+    // =========================================================
+    // 2. 錯誤提示條與日期／工作天計算工具
+    // =========================================================
+    function showErrorBanner(msg) {
+      const banner = document.getElementById('error-banner');
+      const textEl = document.getElementById('error-banner-text');
+      if (textEl) textEl.textContent = '⚠️ 系統錯誤：' + msg;
+      if (banner) banner.classList.add('show');
+    }
+
+    function hideErrorBanner() {
+      const banner = document.getElementById('error-banner');
+      if (banner) banner.classList.remove('show');
+    }
+
+    function parseDate(str) {
+      if (!str || typeof str !== 'string') return null;
+      const m = str.trim().match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+      if (!m) return null;
+      const d = new Date(parseInt(m[1], 10), parseInt(m[2], 10) - 1, parseInt(m[3], 10));
+      d.setHours(0, 0, 0, 0);
+      return isNaN(d.getTime()) ? null : d;
+    }
+
+    function formatDate(d) {
+      if (!(d instanceof Date) || isNaN(d.getTime())) return '';
+      const y = d.getFullYear();
+      const m = String(d.getMonth() + 1).padStart(2, '0');
+      const day = String(d.getDate()).padStart(2, '0');
+      return `${y}-${m}-${day}`;
+    }
+
+    function getRelativeDate(offsetDays) {
+      const d = new Date();
+      d.setHours(0, 0, 0, 0);
+      d.setDate(d.getDate() + (offsetDays || 0));
+      return formatDate(d);
+    }
+
+    function isWeekend(d) {
+      const day = d.getDay();
+      return day === 0 || day === 6;
+    }
+
+    function addCalendarDays(d, days) {
+      const res = new Date(d.getTime());
+      res.setDate(res.getDate() + days);
+      return res;
+    }
+
+    function snapToWorkday(d, mode, dir) {
+      const res = new Date(d.getTime());
+      if (mode !== 'work') return res;
+      const step = dir < 0 ? -1 : 1;
+      while (isWeekend(res)) {
+        res.setDate(res.getDate() + step);
+      }
+      return res;
+    }
+
+    function shiftByWorkdays(d, offset, mode) {
+      let res = new Date(d.getTime());
+      if (mode !== 'work') {
+        res.setDate(res.getDate() + offset);
+        return res;
+      }
+      if (offset === 0) return snapToWorkday(res, mode, 1);
+      const step = offset > 0 ? 1 : -1;
+      let remaining = Math.abs(offset);
+      while (remaining > 0) {
+        res.setDate(res.getDate() + step);
+        if (!isWeekend(res)) remaining--;
+      }
+      return res;
+    }
+
+    function calcEndDate(startStr, duration, mode) {
+      const s = parseDate(startStr);
+      if (!s) return startStr || getRelativeDate(0);
+      const dur = Math.max(1, parseInt(duration, 10) || 1);
+      const snappedStart = snapToWorkday(s, mode, 1);
+      if (dur === 1) return formatDate(snappedStart);
+      return formatDate(shiftByWorkdays(snappedStart, dur - 1, mode));
+    }
+
+    function calcStartFromEnd(endStr, duration, mode) {
+      const e = parseDate(endStr);
+      if (!e) return endStr || getRelativeDate(0);
+      const dur = Math.max(1, parseInt(duration, 10) || 1);
+      const snappedEnd = snapToWorkday(e, mode, -1);
+      if (dur === 1) return formatDate(snappedEnd);
+      return formatDate(shiftByWorkdays(snappedEnd, -(dur - 1), mode));
+    }
+
+    function calcDuration(startStr, endStr, mode) {
+      const s = parseDate(startStr);
+      const e = parseDate(endStr);
+      if (!s || !e || e < s) return 1;
+      if (mode !== 'work') {
+        return Math.max(1, Math.round((e - s) / 86400000) + 1);
+      }
+      let count = 0;
+      const cur = new Date(s.getTime());
+      while (cur <= e) {
+        if (!isWeekend(cur)) count++;
+        cur.setDate(cur.getDate() + 1);
+      }
+      return Math.max(1, count);
+    }
+
+    // =========================================================
+    // 3. WBS 階層輔助與前置任務語法解析（FS / SS / FF / SF + Lag）
+    // =========================================================
+    function isParent(idx) {
+      if (idx < 0 || idx >= state.tasks.length - 1) return false;
+      return state.tasks[idx + 1].level > state.tasks[idx].level;
+    }
+
+    function getDescendantIndices(idx) {
+      const res = [];
+      if (idx < 0 || idx >= state.tasks.length) return res;
+      const baseLevel = state.tasks[idx].level;
+      for (let i = idx + 1; i < state.tasks.length; i++) {
+        if (state.tasks[i].level > baseLevel) res.push(i);
+        else break;
+      }
+      return res;
+    }
+
+    function isAncestorIndex(ancestorIdx, targetIdx) {
+      if (ancestorIdx < 0 || targetIdx <= ancestorIdx || targetIdx >= state.tasks.length) return false;
+      const baseLevel = state.tasks[ancestorIdx].level;
+      for (let i = ancestorIdx + 1; i <= targetIdx; i++) {
+        if (state.tasks[i].level <= baseLevel) return false;
+      }
+      return true;
+    }
+
+    function getVisibleIndices() {
+      const visible = [];
+      let collapsedLevel = null;
+      for (let i = 0; i < state.tasks.length; i++) {
+        const t = state.tasks[i];
+        if (collapsedLevel !== null) {
+          if (t.level > collapsedLevel) continue;
+          collapsedLevel = null;
+        }
+        visible.push(i);
+        if (t._isParent && t.collapsed) {
+          collapsedLevel = t.level;
+        }
+      }
+      return visible;
+    }
+
+    function parsePredString(str) {
+      if (!str || typeof str !== 'string') return [];
+      const parts = str.split(/[,;]+/).map(s => s.trim()).filter(Boolean);
+      const result = [];
+      parts.forEach(part => {
+        const m = part.match(/^(\d+)\s*(FS|SS|FF|SF)?\s*([+-]?\d+)?\s*D?$/i);
+        if (!m) return;
+        const id = parseInt(m[1], 10);
+        if (!id || id <= 0) return;
+        const type = (m[2] || 'FS').toUpperCase();
+        const lag = m[3] ? parseInt(m[3], 10) : 0;
+        result.push({ id, type, lag });
+      });
+      return result;
+    }
+
+    function formatPredList(list) {
+      if (!Array.isArray(list) || list.length === 0) return '';
+      return list
+        .filter(p => p && p.id > 0)
+        .map(p => {
+          const type = (p.type || 'FS').toUpperCase();
+          const lag = parseInt(p.lag, 10) || 0;
+          if (type === 'FS' && lag === 0) return `${p.id}`;
+          const lagStr = lag === 0 ? '' : (lag > 0 ? `+${lag}d` : `${lag}d`);
+          return `${p.id}${type}${lagStr}`;
+        })
+        .join(',');
+    }
+
+    // =========================================================
+    // 4. 排程核心引擎（WBS 編號、FS/SS/FF/SF 連動、非作用中排除與摘要彙總）
+    // =========================================================
+    function recalculateAll() {
+      const mode = state.calendarMode;
+      const tasks = state.tasks;
+      if (!Array.isArray(tasks) || tasks.length === 0) return;
+
+      // 步驟 1：正規化欄位與層級防呆
+      tasks.forEach((t, i) => {
+        t.level = i === 0 ? 0 : Math.max(0, Math.min(parseInt(t.level, 10) || 0, tasks[i - 1].level + 1));
+        t.duration = Math.max(1, parseInt(t.duration, 10) || 1);
+        t.progress = Math.min(100, Math.max(0, parseInt(t.progress, 10) || 0));
+        t.inactive = Boolean(t.inactive);
+        t.collapsed = Boolean(t.collapsed);
+        t.notes = t.notes || '';
+        t.pred = t.pred || '';
+        t._id = i + 1;
+        t._idx = i;
+      });
+
+      // 步驟 2：計算父任務標記、WBS 階層編號與繼承非作用中狀態
+      const wbsStack = [];
+      const inactiveStack = [];
+      for (let i = 0; i < tasks.length; i++) {
+        const t = tasks[i];
+        t._isParent = isParent(i);
+
+        while (wbsStack.length > t.level + 1) wbsStack.pop();
+        while (wbsStack.length < t.level + 1) wbsStack.push(0);
+        wbsStack[t.level] += 1;
+        t._wbs = wbsStack.join('.');
+
+        while (inactiveStack.length > t.level) inactiveStack.pop();
+        const ancestorInactive = inactiveStack.some(Boolean);
+        t._effectiveInactive = t.inactive || ancestorInactive;
+        inactiveStack[t.level] = t._effectiveInactive;
+      }
+
+      // 步驟 3：初始化葉節點起訖日期
+      const defaultStart = getRelativeDate(0);
+      tasks.forEach(t => {
+        if (t._isParent) return;
+        const parsedStart = parseDate(t.start) || parseDate(defaultStart);
+        t.start = formatDate(snapToWorkday(parsedStart, mode, 1));
+        t.end = calcEndDate(t.start, t.duration, mode);
+      });
+
+      // 步驟 4：迭代解析前置任務相依性（含循環參照保護與非作用中忽略）
+      const maxPasses = Math.min(tasks.length + 2, 60);
+      let hadCycle = false;
+      for (let pass = 0; pass < maxPasses; pass++) {
+        let changed = false;
+
+        for (let i = 0; i < tasks.length; i++) {
+          const t = tasks[i];
+          if (t._isParent || !t.pred) continue;
+
+          const preds = parsePredString(t.pred);
+          let constrainedStart = null;
+
+          preds.forEach(p => {
+            const predIdx = p.id - 1;
+            const predTask = tasks[predIdx];
+            if (!predTask || predIdx === i) return;
+            if (isAncestorIndex(predIdx, i) || isAncestorIndex(i, predIdx)) return;
+            // 作用中任務不受非作用中前置任務推動
+            if (!t._effectiveInactive && predTask._effectiveInactive) return;
+
+            const ps = parseDate(predTask.start);
+            const pe = parseDate(predTask.end);
+            if (!ps || !pe) return;
+
+            let reqStartStr = null;
+            if (p.type === 'FS') {
+              const target = shiftByWorkdays(pe, 1 + p.lag, mode);
+              reqStartStr = formatDate(snapToWorkday(target, mode, 1));
+            } else if (p.type === 'SS') {
+              const target = shiftByWorkdays(ps, p.lag, mode);
+              reqStartStr = formatDate(snapToWorkday(target, mode, 1));
+            } else if (p.type === 'FF') {
+              const targetEnd = shiftByWorkdays(pe, p.lag, mode);
+              reqStartStr = calcStartFromEnd(formatDate(targetEnd), t.duration, mode);
+            } else if (p.type === 'SF') {
+              const targetEnd = shiftByWorkdays(ps, -1 + p.lag, mode);
+              reqStartStr = calcStartFromEnd(formatDate(targetEnd), t.duration, mode);
+            }
+
+            const reqDate = parseDate(reqStartStr);
+            if (reqDate && (!constrainedStart || reqDate > constrainedStart)) {
+              constrainedStart = reqDate;
+            }
+          });
+
+          if (constrainedStart) {
+            const newStartStr = formatDate(snapToWorkday(constrainedStart, mode, 1));
+            if (newStartStr !== t.start) {
+              t.start = newStartStr;
+              t.end = calcEndDate(t.start, t.duration, mode);
+              changed = true;
+            }
+          }
+        }
+
+        if (!changed) break;
+        if (pass === maxPasses - 1) hadCycle = true;
+      }
+
+      if (hadCycle && !cycleWarned) {
+        cycleWarned = true;
+        showToast('⚠️ 偵測到循環前置參照，已自動中止無限迴圈');
+      } else if (!hadCycle) {
+        cycleWarned = false;
+      }
+
+      // 步驟 5：由下而上彙總父任務（摘要任務）之起訖日期、工期與加權進度
+      for (let i = tasks.length - 1; i >= 0; i--) {
+        const t = tasks[i];
+        if (!t._isParent) continue;
+
+        const descIndices = getDescendantIndices(i);
+        const leafTasks = descIndices.map(idx => tasks[idx]).filter(x => !x._isParent);
+        const activeLeaves = leafTasks.filter(x => !x._effectiveInactive);
+        const sourceLeaves = activeLeaves.length > 0 ? activeLeaves : leafTasks;
+
+        if (activeLeaves.length === 0 && leafTasks.length > 0) {
+          t._effectiveInactive = true;
+        }
+
+        let minS = null, maxE = null, durSum = 0, weightedProg = 0;
+        sourceLeaves.forEach(leaf => {
+          const s = parseDate(leaf.start);
+          const e = parseDate(leaf.end);
+          if (s && (!minS || s < minS)) minS = s;
+          if (e && (!maxE || e > maxE)) maxE = e;
+          if (!leaf._effectiveInactive) {
+            durSum += leaf.duration;
+            weightedProg += leaf.duration * leaf.progress;
+          }
+        });
+
+        if (minS && maxE) {
+          t.start = formatDate(minS);
+          t.end = formatDate(maxE);
+          t.duration = calcDuration(t.start, t.end, mode);
+        } else {
+          t.start = defaultStart;
+          t.end = defaultStart;
+          t.duration = 1;
+        }
+        t.progress = durSum > 0 ? Math.round(weightedProg / durSum) : 0;
+      }
+
+      saveToLocalStorage();
+    }
+
+    // =========================================================
+    // 5. 動態欄位順序、表頭拖曳換位、欄寬控制與畫面渲染
+    // =========================================================
+    function applyColWidths() {
+      const colgroupEl = document.getElementById('left-table-colgroup');
+      if (!colgroupEl) return;
+      colgroupEl.innerHTML = state.columnOrder.map(key => {
+        const w = state.colWidths[key] || DEFAULT_COL_WIDTHS[key] || 80;
+        return `<col data-col="${key}" style="width:${w}px;" />`;
+      }).join('');
+    }
+
+    function renderTableHeader() {
+      const thead = document.getElementById('left-thead');
+      if (!thead) return;
+      const ths = state.columnOrder.map(key => {
+        const meta = COL_META[key] || { label: key, title: '', noPrint: false };
+        const noPrintCls = meta.noPrint ? ' class="no-print"' : '';
+        return `
+          <th${noPrintCls}
+            data-col="${key}"
+            draggable="true"
+            title="${escapeHtml(meta.title)}"
+            ondragstart="onColDragStart(event, '${key}')"
+            ondragover="onColDragOver(event, '${key}')"
+            ondragleave="onColDragLeave(event)"
+            ondrop="onColDrop(event, '${key}')"
+            ondragend="onColDragEnd(event)"
+          >
+            ${escapeHtml(meta.label)}
+            <div class="col-resizer" draggable="false" onmousedown="startColResize(event, '${key}')"></div>
+          </th>`;
+      }).join('');
+      thead.innerHTML = `<tr>${ths}</tr>`;
+    }
+
+    function clearDropIndicators() {
+      document.querySelectorAll('#left-thead th').forEach(th => {
+        th.classList.remove('th-dragging', 'th-drop-left', 'th-drop-right');
+      });
+    }
+
+    function onColDragStart(e, colKey) {
+      if (isResizingCol || (e.target && e.target.classList && e.target.classList.contains('col-resizer'))) {
+        e.preventDefault();
+        return;
+      }
+      draggingColKey = colKey;
+      e.dataTransfer.effectAllowed = 'move';
+      try {
+        e.dataTransfer.setData('text/plain', colKey);
+      } catch (err) {}
+      if (e.currentTarget) {
+        e.currentTarget.classList.add('th-dragging');
+      }
+    }
+
+    function onColDragOver(e, targetColKey) {
+      if (!draggingColKey || draggingColKey === targetColKey) return;
+      e.preventDefault();
+      e.dataTransfer.dropEffect = 'move';
+      const th = e.currentTarget;
+      const rect = th.getBoundingClientRect();
+      const isLeft = (e.clientX - rect.left) < rect.width / 2;
+      th.classList.toggle('th-drop-left', isLeft);
+      th.classList.toggle('th-drop-right', !isLeft);
+    }
+
+    function onColDragLeave(e) {
+      if (e.currentTarget) {
+        e.currentTarget.classList.remove('th-drop-left', 'th-drop-right');
+      }
+    }
+
+    function onColDrop(e, targetColKey) {
+      e.preventDefault();
+      if (!draggingColKey || draggingColKey === targetColKey) {
+        clearDropIndicators();
+        return;
+      }
+      const th = e.currentTarget;
+      const rect = th.getBoundingClientRect();
+      const insertBefore = (e.clientX - rect.left) < rect.width / 2;
+
+      const order = state.columnOrder.slice();
+      const fromIdx = order.indexOf(draggingColKey);
+      if (fromIdx < 0) {
+        clearDropIndicators();
+        return;
+      }
+      order.splice(fromIdx, 1);
+      let toIdx = order.indexOf(targetColKey);
+      if (toIdx < 0) toIdx = order.length;
+      else if (!insertBefore) toIdx += 1;
+
+      order.splice(toIdx, 0, draggingColKey);
+      state.columnOrder = order;
+      draggingColKey = null;
+      clearDropIndicators();
+
+      saveToLocalStorage();
+      applyColWidths();
+      renderTableHeader();
+      renderTable();
+      showToast('已更新欄位順序');
+    }
+
+    function onColDragEnd() {
+      draggingColKey = null;
+      clearDropIndicators();
+    }
+
+    function resetColumns() {
+      state.columnOrder = DEFAULT_COL_ORDER.slice();
+      state.colWidths = Object.assign({}, DEFAULT_COL_WIDTHS);
+      saveToLocalStorage();
+      applyColWidths();
+      renderTableHeader();
+      renderTable();
+      showToast('已恢復預設欄位順序與寬度');
+    }
+
+    function startColResize(e, colKey) {
+      e.preventDefault();
+      e.stopPropagation();
+      isResizingCol = true;
+      const startX = e.clientX;
+      const startWidth = state.colWidths[colKey] || DEFAULT_COL_WIDTHS[colKey] || 80;
+      const handle = e.target;
+      const colEl = document.querySelector(`#left-table-colgroup col[data-col="${colKey}"]`);
+      handle.classList.add('active');
+      document.body.style.cursor = 'col-resize';
+      document.body.style.userSelect = 'none';
+
+      function onMove(ev) {
+        const dx = ev.clientX - startX;
+        const minW = colKey === 'name' ? 140 : (colKey === 'notes' ? 100 : 40);
+        const newW = Math.max(minW, startWidth + dx);
+        state.colWidths[colKey] = newW;
+        if (colEl) colEl.style.width = `${newW}px`;
+      }
+
+      function onUp() {
+        isResizingCol = false;
+        handle.classList.remove('active');
+        document.body.style.cursor = '';
+        document.body.style.userSelect = '';
+        document.removeEventListener('mousemove', onMove);
+        document.removeEventListener('mouseup', onUp);
+        saveToLocalStorage();
+      }
+
+      document.addEventListener('mousemove', onMove);
+      document.addEventListener('mouseup', onUp);
+    }
+
+    function getZoomUnitWidth() {
+      if (state.zoom === 'day') return 32;
+      if (state.zoom === 'week') return 18;
+      return 8;
+    }
+
+    function renderAll() {
+      recalculateAll();
+      applyColWidths();
+      renderTableHeader();
+      updateToolbarUI();
+      renderTable();
+      renderGantt();
+      updateSummaryInfo();
+    }
+
+    function updateToolbarUI() {
+      document.getElementById('project-name-input').value = state.projectName;
+
+      const btnCal = document.getElementById('btn-cal-calendar');
+      const btnWork = document.getElementById('btn-cal-work');
+      btnCal.className = 'seg-btn' + (state.calendarMode === 'calendar' ? ' active-amber' : '');
+      btnWork.className = 'seg-btn' + (state.calendarMode === 'work' ? ' active-amber' : '');
+
+      ['day', 'week', 'month'].forEach(z => {
+        const el = document.getElementById(`btn-zoom-${z}`);
+        el.className = 'seg-btn' + (state.zoom === z ? ' active-blue' : '');
+      });
+
+      const btnInactive = document.getElementById('btn-toggle-inactive');
+      const selIdx = getSelectedIndex();
+      if (selIdx >= 0 && state.tasks[selIdx].inactive) {
+        btnInactive.classList.add('is-inactive');
+        btnInactive.textContent = '✅ 恢復作用';
+      } else {
+        btnInactive.classList.remove('is-inactive');
+        btnInactive.textContent = '🚫 非作用中';
+      }
+    }
+
+    function updateSummaryInfo() {
+      let minS = null, maxE = null, totalDurSum = 0, weightedSum = 0, inactiveCount = 0;
+      state.tasks.forEach(t => {
+        if (t._isParent) return;
+        if (t.inactive) {
+          inactiveCount++;
+          return;
+        }
+        const s = parseDate(t.start);
+        const e = parseDate(t.end);
+        if (s && (!minS || s < minS)) minS = s;
+        if (e && (!maxE || e > maxE)) maxE = e;
+        totalDurSum += t.duration;
+        weightedSum += t.duration * t.progress;
+      });
+      const modeText = state.calendarMode === 'calendar' ? '日曆天' : '工作天';
+      const totalDays = (minS && maxE) ? calcDuration(formatDate(minS), formatDate(maxE), state.calendarMode) : 0;
+      const overallProg = totalDurSum > 0 ? Math.round(weightedSum / totalDurSum) : 0;
+
+      document.getElementById('summary-info').innerHTML =
+        `總工期：<strong style="color:#1d4ed8;">${totalDays}</strong> ${modeText} ` +
+        `(${minS ? formatDate(minS) : '-'} ~ ${maxE ? formatDate(maxE) : '-'})｜` +
+        `加權進度：<strong style="color:#047857;">${overallProg}%</strong>` +
+        (inactiveCount > 0 ? `｜<span style="color:#64748b;">內業提醒(非作用中)：${inactiveCount} 筆</span>` : '');
+    }
+
+    function renderTable() {
+      const tbody = document.getElementById('left-tbody');
+      const visible = getVisibleIndices();
+      let html = '';
+
+      visible.forEach(i => {
+        const t = state.tasks[i];
+        const isSel = state.selectedId === t.uid;
+        const isP = t._isParent;
+        const isInact = t._effectiveInactive;
+        const isEditingName = state.editingNameUid === t.uid;
+        const isEditingNote = state.editingNoteUid === t.uid;
+
+        let rowClass = isP ? 'row-parent' : 'row-normal';
+        if (isInact) rowClass += ' row-inactive';
+        if (isSel) rowClass += ' row-selected';
+
+        const paddingLeft = 6 + t.level * 20;
+
+        const toggleHtml = isP
+          ? `<button type="button" class="task-toggle-btn" onclick="toggleCollapse(${i}); event.stopPropagation();" title="${t.collapsed ? '展開子任務' : '收合子任務'}">${t.collapsed ? '▶' : '▼'}</button>`
+          : `<span class="task-toggle-spacer"></span>`;
+
+        const inactiveBadgeHtml = isInact ? `<span class="inactive-badge">非作用中</span>` : '';
+
+        const nameContentHtml = isEditingName
+          ? `<input
+               id="inline-name-input-${t.uid}"
+               type="text"
+               value="${escapeHtml(t.name)}"
+               class="task-name-input"
+               style="${isP ? 'font-weight:700;' : ''}"
+               onclick="event.stopPropagation();"
+               onkeydown="handleNameKeydown(event, ${i})"
+               onblur="commitNameEdit(${i}, this.value)"
+             />`
+          : `<span
+               class="task-name-text"
+               style="${isP ? 'font-weight:700; color:#0f172a;' : 'color:#1e293b;'}"
+               title="${escapeHtml(t.name)}（點擊編輯）"
+               onclick="startNameEdit('${t.uid}'); event.stopPropagation();"
+             >${escapeHtml(t.name)}</span>`;
+
+        const noteTextDisplay = t.notes ? escapeHtml(t.notes.replace(/\r?\n/g, ' ')) : '點擊輸入備註...';
+        const noteContentHtml = isEditingNote
+          ? `<input
+               id="inline-note-input-${t.uid}"
+               type="text"
+               value="${escapeHtml(t.notes.replace(/\r?\n/g, ' '))}"
+               class="task-name-input"
+               style="font-size:12px;"
+               onclick="event.stopPropagation();"
+               onkeydown="handleNoteKeydown(event, ${i})"
+               onblur="commitNoteEdit(${i}, this.value)"
+             />`
+          : `<span
+               class="note-text ${t.notes ? '' : 'is-empty'}"
+               title="${t.notes ? escapeHtml(t.notes) : '點擊行內編輯，雙擊開啟備註分頁'}"
+               onclick="startNoteEdit('${t.uid}'); event.stopPropagation();"
+               ondblclick="openTaskModal(${i}, 'notes'); event.stopPropagation();"
+             >${noteTextDisplay}</span>`;
+
+        const cellsHtml = state.columnOrder.map(colKey => {
+          switch (colKey) {
+            case 'id':
+              return `<td class="cell-id" ondblclick="selectAndScrollToTask('${t.uid}'); event.stopPropagation();" title="雙擊捲動至任務">${t._id}</td>`;
+            case 'wbs':
+              return `<td class="cell-wbs" title="WBS ${t._wbs}">${t._wbs}</td>`;
+            case 'name':
+              return `<td><div class="task-name-cell" style="padding-left:${paddingLeft}px;">${toggleHtml}${inactiveBadgeHtml}${nameContentHtml}</div></td>`;
+            case 'duration':
+              return `<td style="padding:0 2px;"><input type="number" min="1" value="${t.duration}" ${isP ? 'disabled' : ''} onchange="updateTaskField(${i}, 'duration', this.value)" class="cell-input cell-input-duration" style="${isP ? 'font-weight:700;' : ''}" onclick="event.stopPropagation();" /></td>`;
+            case 'start':
+              return `<td style="padding:0 2px;"><input type="date" value="${t.start}" ${isP ? 'disabled' : ''} onchange="updateTaskField(${i}, 'start', this.value)" class="cell-input cell-center" style="font-size:11px; ${isP ? 'font-weight:700;' : ''}" onclick="event.stopPropagation();" /></td>`;
+            case 'end':
+              return `<td style="padding:0 2px;"><input type="date" value="${t.end}" ${isP ? 'disabled' : ''} onchange="updateTaskField(${i}, 'end', this.value)" class="cell-input cell-center" style="font-size:11px; ${isP ? 'font-weight:700;' : ''}" onclick="event.stopPropagation();" /></td>`;
+            case 'predecessors':
+              return `<td style="padding:0 2px;" ondblclick="openTaskModal(${i}, 'pred'); event.stopPropagation();" title="雙擊開啟前置任務設定"><input type="text" value="${escapeHtml(t.pred)}" ${isP ? 'disabled' : ''} placeholder="-" onchange="updateTaskField(${i}, 'pred', this.value)" class="cell-input cell-pred-input" onclick="event.stopPropagation();" /></td>`;
+            case 'progress':
+              return `<td style="padding:0 2px;"><div class="progress-wrap"><input type="number" min="0" max="100" value="${t.progress}" ${isP ? 'disabled' : ''} onchange="updateTaskField(${i}, 'progress', this.value)" class="cell-input cell-right" style="${isP ? 'font-weight:700; color:#047857;' : ''}" onclick="event.stopPropagation();" /><span class="progress-unit">%</span></div></td>`;
+            case 'scrollTo':
+              return `<td class="no-print"><div class="action-wrap"><button type="button" class="icon-btn" onclick="selectAndScrollToTask('${t.uid}'); event.stopPropagation();" title="捲動至任務">🎯</button></div></td>`;
+            case 'settings':
+              return `<td class="no-print"><div class="action-wrap"><button type="button" class="icon-btn" onclick="openTaskModal(${i}, 'general'); event.stopPropagation();" title="任務資訊（一般 / 前置任務 / 備註）">⚙️</button></div></td>`;
+            case 'notes':
+              return `<td><div class="note-cell-wrap">${noteContentHtml}</div></td>`;
+            default:
+              return '<td></td>';
+          }
+        }).join('');
+
+        html += `<tr class="${rowClass}" onclick="selectTask('${t.uid}')">${cellsHtml}</tr>`;
+      });
+
+      tbody.innerHTML = html;
+
+      if (state.editingNameUid) {
+        const inputEl = document.getElementById(`inline-name-input-${state.editingNameUid}`);
+        if (inputEl) {
+          inputEl.focus();
+          inputEl.select();
+        }
+      }
+      if (state.editingNoteUid) {
+        const noteEl = document.getElementById(`inline-note-input-${state.editingNoteUid}`);
+        if (noteEl) {
+          noteEl.focus();
+          noteEl.select();
+        }
+      }
+    }
+
+    function getGanttRange() {
+      const today = new Date();
+      today.setHours(0, 0, 0, 0);
+      let minD = new Date(today);
+      let maxD = new Date(today);
+
+      state.tasks.forEach(t => {
+        const s = parseDate(t.start);
+        const e = parseDate(t.end);
+        if (s && s < minD) minD = new Date(s);
+        if (e && e > maxD) maxD = new Date(e);
+      });
+
+      minD.setDate(minD.getDate() - 4);
+      maxD.setDate(maxD.getDate() + 18);
+      return { minD, maxD, totalDays: Math.round((maxD - minD) / 86400000) + 1 };
+    }
+
+    function renderGantt() {
+      const unitW = getZoomUnitWidth();
+      const range = getGanttRange();
+      const totalWidth = range.totalDays * unitW;
+      const visible = getVisibleIndices();
+      const totalHeight = Math.max(visible.length * ROW_HEIGHT, 300);
+
+      const headerEl = document.getElementById('gantt-header');
+      const gridEl = document.getElementById('gantt-grid');
+      headerEl.style.width = `${totalWidth}px`;
+      gridEl.style.width = `${totalWidth}px`;
+      gridEl.style.height = `${totalHeight}px`;
+
+      // 1. 時間軸表頭
+      let headerHtml = '';
+      const monthSpans = [];
+      let currMonthKey = '';
+      let currMonthStart = 0;
+
+      for (let i = 0; i < range.totalDays; i++) {
+        const d = addCalendarDays(range.minD, i);
+        const mk = `${d.getFullYear()}年 ${d.getMonth() + 1}月`;
+        if (mk !== currMonthKey) {
+          if (currMonthKey) monthSpans.push({ label: currMonthKey, start: currMonthStart, days: i - currMonthStart });
+          currMonthKey = mk;
+          currMonthStart = i;
+        }
+      }
+      monthSpans.push({ label: currMonthKey, start: currMonthStart, days: range.totalDays - currMonthStart });
+
+      monthSpans.forEach(ms => {
+        headerHtml += `<div class="gantt-month-cell" style="left:${ms.start * unitW}px; width:${ms.days * unitW}px;">${ms.label}</div>`;
+      });
+
+      const dayNames = ['日', '一', '二', '三', '四', '五', '六'];
+      for (let i = 0; i < range.totalDays; i++) {
+        const d = addCalendarDays(range.minD, i);
+        const wk = isWeekend(d);
+        const showLabel =
+          state.zoom === 'day' ||
+          (state.zoom === 'week' && d.getDay() === 1) ||
+          (state.zoom === 'month' && d.getDate() === 1);
+        const wkClass = (state.calendarMode === 'work' && wk) ? ' weekend' : '';
+        headerHtml += `
+          <div class="gantt-day-cell${wkClass}" style="left:${i * unitW}px; width:${unitW}px;">
+            ${showLabel ? `<span>${d.getDate()}</span>${state.zoom === 'day' ? `<span style="font-size:9px;">${dayNames[d.getDay()]}</span>` : ''}` : ''}
+          </div>`;
+      }
+      headerEl.innerHTML = headerHtml;
+
+      // 2. 背景格線
+      const vGridStep = state.zoom === 'day' ? unitW : (state.zoom === 'week' ? unitW * 7 : unitW * 30);
+      gridEl.style.backgroundImage = `
+        repeating-linear-gradient(to bottom, transparent 0, transparent ${ROW_HEIGHT - 1}px, #e2e8f0 ${ROW_HEIGHT - 1}px, #e2e8f0 ${ROW_HEIGHT}px),
+        repeating-linear-gradient(to right, transparent 0, transparent ${vGridStep - 1}px, #f1f5f9 ${vGridStep - 1}px, #f1f5f9 ${vGridStep}px)
+      `;
+      gridEl.style.backgroundSize = `${vGridStep}px ${ROW_HEIGHT}px`;
+
+      let gridHtml = '';
+      if (state.calendarMode === 'work') {
+        for (let i = 0; i < range.totalDays; i++) {
+          const d = addCalendarDays(range.minD, i);
+          if (isWeekend(d)) {
+            gridHtml += `<div class="gantt-weekend-col" style="left:${i * unitW}px; width:${unitW}px;"></div>`;
+          }
+        }
+      }
+
+      visible.forEach((taskIdx, rowIdx) => {
+        const t = state.tasks[taskIdx];
+        if (state.selectedId === t.uid) {
+          gridHtml += `<div class="gantt-selected-row" style="top:${rowIdx * ROW_HEIGHT}px; height:${ROW_HEIGHT}px;"></div>`;
+        }
+      });
+
+      // 今日紅線
+      const today = new Date();
+      today.setHours(0, 0, 0, 0);
+      const todayOffsetDays = Math.round((today - range.minD) / 86400000);
+      if (todayOffsetDays >= 0 && todayOffsetDays < range.totalDays) {
+        const todayLeft = todayOffsetDays * unitW + unitW / 2;
+        gridHtml += `<div data-today-line="true" class="gantt-today-line" style="left:${todayLeft}px;"><span class="gantt-today-badge">今</span></div>`;
+      }
+
+      // 3. 繪製任務橫條（區分正常與非作用中空心虛線框）
+      const barCoords = {};
+      visible.forEach((taskIdx, rowIdx) => {
+        const t = state.tasks[taskIdx];
+        const s = parseDate(t.start);
+        const e = parseDate(t.end);
+        if (!s || !e) return;
+
+        const startOffset = Math.round((s - range.minD) / 86400000);
+        const spanDays = Math.max(1, Math.round((e - s) / 86400000) + 1);
+        const left = startOffset * unitW;
+        const width = spanDays * unitW;
+        const top = rowIdx * ROW_HEIGHT;
+
+        barCoords[t._id] = {
+          left,
+          right: left + width,
+          centerY: top + ROW_HEIGHT / 2,
+          isParent: t._isParent,
+          inactive: t._effectiveInactive
+        };
+
+        if (t._isParent) {
+          const sumCls = t._effectiveInactive ? 'gantt-bar-summary summary-inactive' : 'gantt-bar-summary';
+          gridHtml += `
+            <div data-task-uid="${t.uid}" class="${sumCls}" style="left:${left}px; width:${width}px; top:${top + 10}px;" title="WBS ${t._wbs} ${escapeHtml(t.name)} (${t.progress}%)">
+              <div class="gantt-summary-progress" style="width:${t.progress}%;"></div>
+              <span class="gantt-summary-label" style="${t._effectiveInactive ? 'color:#94a3b8;' : ''}">${escapeHtml(t.name)} (${t.progress}%)</span>
+            </div>`;
+        } else {
+          const radius = t.progress >= 100 ? '3px' : '3px 0 0 3px';
+          const barCls = t.inactive ? 'gantt-bar-task gantt-bar-inactive' : 'gantt-bar-task';
+          const labelSuffix = t.inactive
+            ? '<span style="color:#94a3b8;">[非作用中]</span>'
+            : `<strong style="color:#1e40af;">${t.progress}%</strong>`;
+          gridHtml += `
+            <div
+              data-task-uid="${t.uid}"
+              class="${barCls}"
+              style="left:${left}px; width:${width}px; top:${top + 8}px;"
+              onmousedown="startDrag(event, ${taskIdx}, 'move')"
+              title="WBS ${t._wbs} ${escapeHtml(t.name)}｜${t.start} ~ ${t.end} (${t.duration}天)${t.inactive ? '｜[非作用中提醒]' : ''}${t.notes ? '｜備註：' + escapeHtml(t.notes) : ''}"
+            >
+              <div class="gantt-bar-progress" style="width:${t.progress}%; border-radius:${radius};"></div>
+              <div class="resize-handle resize-handle-left" onmousedown="startDrag(event, ${taskIdx}, 'resize-left')"></div>
+              <div class="resize-handle resize-handle-right" onmousedown="startDrag(event, ${taskIdx}, 'resize-right')"></div>
+              <span class="gantt-bar-label">${escapeHtml(t.name)} ${labelSuffix}</span>
+            </div>`;
+        }
+      });
+
+      // 4. 繪製 SVG 相依性箭頭連線 (指向/來自非作用中任務則以淡灰虛線顯示)
+      let pathsHtml = '';
+      visible.forEach(taskIdx => {
+        const t = state.tasks[taskIdx];
+        if (t._isParent) return;
+        const to = barCoords[t._id];
+        if (!to) return;
+
+        const preds = parsePredString(t.pred);
+        preds.forEach(p => {
+          const from = barCoords[p.id];
+          if (!from) return;
+
+          let x1, x2, y1 = from.centerY, y2 = to.centerY;
+          let d = '';
+          const gap = 12;
+
+          if (p.type === 'FS') {
+            x1 = from.right;
+            x2 = to.left;
+            if (x2 >= x1 + gap) {
+              const midX = x1 + gap;
+              d = `M ${x1} ${y1} L ${midX} ${y1} L ${midX} ${y2} L ${x2} ${y2}`;
+            } else {
+              const midY = y2 > y1 ? y1 + ROW_HEIGHT / 2 : y1 - ROW_HEIGHT / 2;
+              d = `M ${x1} ${y1} L ${x1 + gap} ${y1} L ${x1 + gap} ${midY} L ${x2 - gap} ${midY} L ${x2 - gap} ${y2} L ${x2} ${y2}`;
+            }
+          } else if (p.type === 'SS') {
+            x1 = from.left;
+            x2 = to.left;
+            const minX = Math.min(x1, x2) - gap;
+            d = `M ${x1} ${y1} L ${minX} ${y1} L ${minX} ${y2} L ${x2} ${y2}`;
+          } else if (p.type === 'FF') {
+            x1 = from.right;
+            x2 = to.right;
+            const maxX = Math.max(x1, x2) + gap;
+            d = `M ${x1} ${y1} L ${maxX} ${y1} L ${maxX} ${y2} L ${x2} ${y2}`;
+          } else if (p.type === 'SF') {
+            x1 = from.left;
+            x2 = to.right;
+            if (x1 >= x2 + gap) {
+              const midX = x1 - gap;
+              d = `M ${x1} ${y1} L ${midX} ${y1} L ${midX} ${y2} L ${x2} ${y2}`;
+            } else {
+              const midY = y2 > y1 ? y1 + ROW_HEIGHT / 2 : y1 - ROW_HEIGHT / 2;
+              d = `M ${x1} ${y1} L ${x1 - gap} ${y1} L ${x1 - gap} ${midY} L ${x2 + gap} ${midY} L ${x2 + gap} ${y2} L ${x2} ${y2}`;
+            }
+          }
+
+          const isLinkInactive = from.inactive || to.inactive;
+          if (isLinkInactive) {
+            pathsHtml += `<path d="${d}" fill="none" stroke="#cbd5e1" stroke-width="1.2" stroke-dasharray="4 3" marker-end="url(#arrow-INACTIVE)" opacity="0.7" />`;
+          } else {
+            const color = p.type === 'FS' ? '#475569' : (p.type === 'SS' ? '#0284c7' : (p.type === 'FF' ? '#059669' : '#d97706'));
+            pathsHtml += `<path d="${d}" fill="none" stroke="${color}" stroke-width="1.5" marker-end="url(#arrow-${p.type})" opacity="0.85" />`;
+          }
+        });
+      });
+
+      const svgHtml = `
+        <svg id="gantt-links-svg" width="${totalWidth}" height="${totalHeight}">
+          <defs>
+            <marker id="arrow-FS" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto"><path d="M0,0 L6,3 L0,6 Z" fill="#475569" /></marker>
+            <marker id="arrow-SS" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto"><path d="M0,0 L6,3 L0,6 Z" fill="#0284c7" /></marker>
+            <marker id="arrow-FF" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto"><path d="M0,0 L6,3 L0,6 Z" fill="#059669" /></marker>
+            <marker id="arrow-SF" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto"><path d="M0,0 L6,3 L0,6 Z" fill="#d97706" /></marker>
+            <marker id="arrow-INACTIVE" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto"><path d="M0,0 L6,3 L0,6 Z" fill="#cbd5e1" /></marker>
+          </defs>
+          ${pathsHtml}
+        </svg>`;
+
+      gridEl.innerHTML = svgHtml + gridHtml;
+    }
+
+    // =========================================================
+    // 6. 任務操作、非作用中切換、行內編輯與無限層級縮排/凸排
+    // =========================================================
+    function setCalendarMode(mode) {
+      state.calendarMode = mode;
+      renderAll();
+      showToast(mode === 'calendar' ? '已切換為：日曆天（全年無休）' : '已切換為：工作天（排除六日）');
+    }
+
+    function setZoom(zoom) {
+      state.zoom = zoom;
+      renderAll();
+    }
+
+    function selectTask(uid) {
+      if (state.selectedId === uid) return;
+      state.selectedId = uid;
+      updateToolbarUI();
+      renderTable();
+      renderGantt();
+    }
+
+    function toggleSelectedInactive() {
+      const idx = getSelectedIndex();
+      if (idx < 0) {
+        showToast('請先點選要切換的任務');
+        return;
+      }
+      const t = state.tasks[idx];
+      t.inactive = !t.inactive;
+      renderAll();
+      showToast(t.inactive ? `已將「${t.name}」設為非作用中（不計入工期）` : `已將「${t.name}」恢復為作用中`);
+    }
+
+    function toggleCollapse(index) {
+      if (!state.tasks[index]) return;
+      state.tasks[index].collapsed = !state.tasks[index].collapsed;
+      renderAll();
+    }
+
+    function expandAll() {
+      state.tasks.forEach(t => { t.collapsed = false; });
+      renderAll();
+      showToast('已展開全部階層');
+    }
+
+    function collapseAll() {
+      state.tasks.forEach((t, idx) => {
+        if (isParent(idx)) t.collapsed = true;
+      });
+      renderAll();
+      showToast('已收合全部階層');
+    }
+
+    function startNameEdit(uid) {
+      state.selectedId = uid;
+      state.editingNoteUid = null;
+      state.editingNameUid = uid;
+      renderTable();
+      renderGantt();
+    }
+
+    function handleNameKeydown(e, index) {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        e.target.blur();
+      } else if (e.key === 'Escape') {
+        e.preventDefault();
+        state.editingNameUid = null;
+        renderTable();
+      }
+    }
+
+    function commitNameEdit(index, newVal) {
+      if (state.editingNameUid === null) return;
+      const trimmed = String(newVal).trim();
+      if (trimmed && state.tasks[index]) {
+        state.tasks[index].name = trimmed;
+      }
+      state.editingNameUid = null;
+      renderAll();
+    }
+
+    function startNoteEdit(uid) {
+      state.selectedId = uid;
+      state.editingNameUid = null;
+      state.editingNoteUid = uid;
+      renderTable();
+      renderGantt();
+    }
+
+    function handleNoteKeydown(e, index) {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        e.target.blur();
+      } else if (e.key === 'Escape') {
+        e.preventDefault();
+        state.editingNoteUid = null;
+        renderTable();
+      }
+    }
+
+    function commitNoteEdit(index, newVal) {
+      if (state.editingNoteUid === null) return;
+      if (state.tasks[index]) {
+        state.tasks[index].notes = String(newVal).trim();
+      }
+      state.editingNoteUid = null;
+      renderAll();
+    }
+
+    function updateTaskField(index, field, value) {
+      const t = state.tasks[index];
+      if (!t || t._isParent) return;
+
+      if (field === 'duration') {
+        t.duration = Math.max(1, parseInt(value, 10) || 1);
+      } else if (field === 'start') {
+        if (parseDate(value)) {
+          t.start = value;
+          t.pred = '';
+        }
+      } else if (field === 'end') {
+        if (parseDate(value)) {
+          t.duration = calcDuration(t.start, value, state.calendarMode);
+        }
+      } else if (field === 'pred') {
+        t.pred = String(value).trim().toUpperCase();
+      } else if (field === 'progress') {
+        t.progress = Math.min(100, Math.max(0, parseInt(value, 10) || 0));
+      }
+      renderAll();
+    }
+
+    function getSelectedIndex() {
+      if (!state.selectedId) return -1;
+      return state.tasks.findIndex(t => t.uid === state.selectedId);
+    }
+
+    function addTask() {
+      const selIdx = getSelectedIndex();
+      const insertIdx = selIdx >= 0 ? selIdx + 1 : state.tasks.length;
+      const refTask = selIdx >= 0 ? state.tasks[selIdx] : state.tasks[state.tasks.length - 1];
+      const newTask = {
+        uid: 't_' + Date.now() + '_' + Math.floor(Math.random() * 1000),
+        name: '新工程任務',
+        level: refTask ? refTask.level : 0,
+        duration: 3,
+        start: refTask && refTask.start ? refTask.start : getRelativeDate(0),
+        end: '',
+        pred: '',
+        progress: 0,
+        collapsed: false,
+        inactive: false,
+        notes: ''
+      };
+      state.tasks.splice(insertIdx, 0, newTask);
+      state.selectedId = newTask.uid;
+      renderAll();
+      showToast('已新增任務');
+    }
+
+    function deleteSelected() {
+      const idx = getSelectedIndex();
+      if (idx < 0) {
+        showToast('請先點選要刪除的任務');
+        return;
+      }
+      if (state.tasks.length <= 1) {
+        showToast('至少須保留一筆任務');
+        return;
+      }
+      const desc = getDescendantIndices(idx);
+      const count = 1 + desc.length;
+      state.tasks.splice(idx, count);
+      state.selectedId = null;
+      renderAll();
+      showToast(`已刪除 ${count} 筆任務`);
+    }
+
+    function moveSelected(dir) {
+      const idx = getSelectedIndex();
+      if (idx < 0) {
+        showToast('請先點選要移動的任務');
+        return;
+      }
+      const targetIdx = idx + dir;
+      if (targetIdx < 0 || targetIdx >= state.tasks.length) return;
+      const temp = state.tasks[idx];
+      state.tasks[idx] = state.tasks[targetIdx];
+      state.tasks[targetIdx] = temp;
+      renderAll();
+    }
+
+    function indentSelected() {
+      const idx = getSelectedIndex();
+      if (idx <= 0) {
+        showToast('第一筆任務無法縮排');
+        return;
+      }
+      const curr = state.tasks[idx];
+      const prev = state.tasks[idx - 1];
+      if (curr.level > prev.level) {
+        showToast('已位於上一筆任務的子層級，無法再縮排');
+        return;
+      }
+      const desc = getDescendantIndices(idx);
+      curr.level += 1;
+      desc.forEach(i => { state.tasks[i].level += 1; });
+      prev.collapsed = false;
+      renderAll();
+    }
+
+    function outdentSelected() {
+      const idx = getSelectedIndex();
+      if (idx < 0) {
+        showToast('請先點選要凸排的任務');
+        return;
+      }
+      const curr = state.tasks[idx];
+      if (curr.level <= 0) {
+        showToast('已是最頂層，無法再凸排');
+        return;
+      }
+      const desc = getDescendantIndices(idx);
+      curr.level -= 1;
+      desc.forEach(i => { state.tasks[i].level = Math.max(0, state.tasks[i].level - 1); });
+      renderAll();
+    }
+
+    // =========================================================
+    // 7. 任務資訊 - 多分頁設定彈窗（一般 / 前置任務 / 備註）
+    // =========================================================
+    function openTaskModal(index, initialTab) {
+      const t = state.tasks[index];
+      if (!t) return;
+      modalTargetIndex = index;
+      const isP = t._isParent;
+
+      document.getElementById('modal-header-title').textContent = `⚙️ 任務資訊 — ${t._id}. ${t.name}`;
+
+      // 填充「一般」分頁
+      document.getElementById('modal-input-name').value = t.name;
+      const durEl = document.getElementById('modal-input-duration');
+      const progEl = document.getElementById('modal-input-progress');
+      const startEl = document.getElementById('modal-input-start');
+      const endEl = document.getElementById('modal-input-end');
+      const inactEl = document.getElementById('modal-input-inactive');
+
+      durEl.value = t.duration;
+      durEl.disabled = isP;
+      progEl.value = t.progress;
+      progEl.disabled = isP;
+      startEl.value = t.start || '';
+      startEl.disabled = isP;
+      endEl.value = t.end || '';
+      endEl.disabled = isP;
+      inactEl.checked = Boolean(t.inactive);
+
+      // 填充「前置任務」分頁
+      document.getElementById('modal-pred-task-name').textContent = `${t._id}. ${t.name}`;
+      document.getElementById('modal-pred-task-duration').textContent = `${t.duration} 天`;
+      document.getElementById('modal-pred-summary-warn').style.display = isP ? 'block' : 'none';
+      document.getElementById('modal-pred-editor-area').style.display = isP ? 'none' : 'flex';
+
+      modalPredRows = parsePredString(t.pred).map(p => ({ id: p.id, type: p.type, lag: p.lag }));
+      if (!isP && modalPredRows.length === 0) {
+        modalPredRows.push({ id: '', type: 'FS', lag: 0 });
+      }
+      renderModalPredRows();
+
+      // 填充「備註」分頁
+      document.getElementById('modal-input-notes').value = t.notes || '';
+
+      switchModalTab(initialTab || 'general');
+      document.getElementById('task-info-modal').classList.add('open');
+    }
+
+    function switchModalTab(tabName) {
+      modalActiveTab = tabName;
+      ['general', 'pred', 'notes'].forEach(tab => {
+        document.getElementById(`tab-btn-${tab}`).classList.toggle('active', tab === tabName);
+        document.getElementById(`modal-pane-${tab}`).classList.toggle('active', tab === tabName);
+      });
+    }
+
+    function closeTaskModal() {
+      document.getElementById('task-info-modal').classList.remove('open');
+      modalTargetIndex = null;
+      modalPredRows = [];
+    }
+
+    function addModalPredRow() {
+      modalPredRows.push({ id: '', type: 'FS', lag: 0 });
+      renderModalPredRows();
+    }
+
+    function removeModalPredRow(rowIdx) {
+      modalPredRows.splice(rowIdx, 1);
+      renderModalPredRows();
+    }
+
+    function updateModalPredRow(rowIdx, field, val) {
+      if (!modalPredRows[rowIdx]) return;
+      if (field === 'id') {
+        modalPredRows[rowIdx].id = val ? parseInt(val, 10) : '';
+      } else if (field === 'type') {
+        modalPredRows[rowIdx].type = val;
+      } else if (field === 'lag') {
+        const m = String(val).match(/[+-]?\d+/);
+        modalPredRows[rowIdx].lag = m ? parseInt(m[0], 10) : 0;
+      }
+      renderModalPredRows();
+    }
+
+    function renderModalPredRows() {
+      const tbody = document.getElementById('modal-pred-tbody');
+      const targetTask = state.tasks[modalTargetIndex];
+      const optionsHtml = state.tasks
+        .filter(t => t !== targetTask && !t._isParent)
+        .map(t => `<option value="${t._id}">${t._id}. ${escapeHtml(t.name)}${t.inactive ? ' [非作用中]' : ''}</option>`)
+        .join('');
+
+      let html = '';
+      modalPredRows.forEach((row, idx) => {
+        const lagDisplay = row.lag === 0 ? '0d' : (row.lag > 0 ? `+${row.lag}d` : `${row.lag}d`);
+        html += `
+          <tr>
+            <td style="text-align:center; font-weight:700; color:#334155;">${row.id || '-'}</td>
+            <td>
+              <select onchange="updateModalPredRow(${idx}, 'id', this.value)">
+                <option value="">-- 請選擇前置任務 --</option>
+                ${optionsHtml.replace(`value="${row.id}"`, `value="${row.id}" selected`)}
+              </select>
+            </td>
+            <td>
+              <select onchange="updateModalPredRow(${idx}, 'type', this.value)">
+                <option value="FS" ${row.type === 'FS' ? 'selected' : ''}>完成-開始 (FS)</option>
+                <option value="SS" ${row.type === 'SS' ? 'selected' : ''}>開始-開始 (SS)</option>
+                <option value="FF" ${row.type === 'FF' ? 'selected' : ''}>完成-完成 (FF)</option>
+                <option value="SF" ${row.type === 'SF' ? 'selected' : ''}>開始-完成 (SF)</option>
+              </select>
+            </td>
+            <td>
+              <input type="text" value="${lagDisplay}" style="text-align:center;"
+                     onchange="updateModalPredRow(${idx}, 'lag', this.value)" />
+            </td>
+            <td style="text-align:center;">
+              <button type="button" class="icon-btn" onclick="removeModalPredRow(${idx})" title="刪除此筆">🗑️</button>
+            </td>
+          </tr>
+        `;
+      });
+
+      tbody.innerHTML = html || '<tr><td colspan="5" style="text-align:center; color:#94a3b8; padding:12px;">尚無前置任務，請點擊上方按鈕新增</td></tr>';
+    }
+
+    function saveTaskModal() {
+      if (modalTargetIndex === null || !state.tasks[modalTargetIndex]) return;
+      const t = state.tasks[modalTargetIndex];
+
+      // 儲存「一般」分頁
+      const newName = document.getElementById('modal-input-name').value.trim();
+      if (newName) t.name = newName;
+      t.inactive = document.getElementById('modal-input-inactive').checked;
+
+      if (!t._isParent) {
+        const newDur = Math.max(1, parseInt(document.getElementById('modal-input-duration').value, 10) || 1);
+        const newProg = Math.min(100, Math.max(0, parseInt(document.getElementById('modal-input-progress').value, 10) || 0));
+        const newStart = document.getElementById('modal-input-start').value;
+        const newEnd = document.getElementById('modal-input-end').value;
+
+        t.progress = newProg;
+        if (newStart && newStart !== t.start) {
+          t.start = newStart;
+          t.duration = newDur;
+        } else if (newEnd && newEnd !== t.end) {
+          t.duration = calcDuration(t.start, newEnd, state.calendarMode);
+        } else {
+          t.duration = newDur;
+        }
+
+        // 儲存「前置任務」分頁
+        const valid = modalPredRows.filter(r => r.id && r.id > 0);
+        t.pred = formatPredList(valid);
+      }
+
+      // 儲存「備註」分頁
+      t.notes = document.getElementById('modal-input-notes').value.trim();
+
+      closeTaskModal();
+      renderAll();
+      showToast('已儲存任務資訊');
+    }
+
+    // =========================================================
+    // 8. 甘特圖橫條拖拉、空白處平移、捲動至任務與今日
+    // =========================================================
+    function startDrag(e, taskIndex, mode) {
+      e.preventDefault();
+      e.stopPropagation();
+      const t = state.tasks[taskIndex];
+      if (!t || t._isParent) return;
+
+      const startX = e.clientX;
+      const unitW = getZoomUnitWidth();
+      const origStart = parseDate(t.start);
+      const origDur = t.duration;
+      if (!origStart) return;
+
+      let lastDeltaDays = 0;
+
+      function onMove(ev) {
+        const dx = ev.clientX - startX;
+        const deltaDays = Math.round(dx / unitW);
+        if (deltaDays === lastDeltaDays) return;
+        lastDeltaDays = deltaDays;
+
+        if (mode === 'move') {
+          const newStart = addCalendarDays(origStart, deltaDays);
+          t.start = formatDate(snapToWorkday(newStart, state.calendarMode, 1));
+          t.pred = '';
+        } else if (mode === 'resize-right') {
+          t.duration = Math.max(1, origDur + deltaDays);
+        } else if (mode === 'resize-left') {
+          const newDur = Math.max(1, origDur - deltaDays);
+          const actualDelta = origDur - newDur;
+          const newStart = addCalendarDays(origStart, actualDelta);
+          t.start = formatDate(snapToWorkday(newStart, state.calendarMode, 1));
+          t.duration = newDur;
+          t.pred = '';
+        }
+        renderAll();
+      }
+
+      function onUp() {
+        document.removeEventListener('mousemove', onMove);
+        document.removeEventListener('mouseup', onUp);
+      }
+
+      document.addEventListener('mousemove', onMove);
+      document.addEventListener('mouseup', onUp);
+    }
+
+    function setupGanttPanning() {
+      const bodyVp = document.getElementById('gantt-body-viewport');
+      const headerVp = document.getElementById('gantt-header-viewport');
+
+      function attachPan(el) {
+        el.addEventListener('mousedown', function (e) {
+          if (e.button !== 0) return;
+          if (e.target.closest('.gantt-bar-task') || e.target.closest('.resize-handle')) return;
+
+          const startX = e.clientX;
+          const startY = e.clientY;
+          const initScrollLeft = bodyVp.scrollLeft;
+          const initScrollTop = bodyVp.scrollTop;
+
+          document.body.classList.add('gantt-panning');
+
+          function onMove(ev) {
+            bodyVp.scrollLeft = initScrollLeft - (ev.clientX - startX);
+            bodyVp.scrollTop = initScrollTop - (ev.clientY - startY);
+          }
+
+          function onUp() {
+            document.body.classList.remove('gantt-panning');
+            document.removeEventListener('mousemove', onMove);
+            document.removeEventListener('mouseup', onUp);
+          }
+
+          document.addEventListener('mousemove', onMove);
+          document.addEventListener('mouseup', onUp);
+        });
+      }
+
+      attachPan(bodyVp);
+      attachPan(headerVp);
+
+      bodyVp.addEventListener('wheel', function (e) {
+        if (e.shiftKey) {
+          e.preventDefault();
+          bodyVp.scrollLeft += e.deltaY;
+        }
+      }, { passive: false });
+    }
+
+    function setupSplitResizer() {
+      const resizer = document.getElementById('split-resizer');
+      const leftPane = document.getElementById('left-pane');
+      if (!resizer || !leftPane) return;
+
+      resizer.addEventListener('mousedown', function (e) {
+        e.preventDefault();
+        const startX = e.clientX;
+        const startW = leftPane.getBoundingClientRect().width;
+        resizer.classList.add('resizing');
+        document.body.style.cursor = 'col-resize';
+        document.body.style.userSelect = 'none';
+
+        function onMove(ev) {
+          const newW = Math.max(300, Math.min(window.innerWidth - 260, startW + (ev.clientX - startX)));
+          leftPane.style.width = `${newW}px`;
+        }
+
+        function onUp() {
+          resizer.classList.remove('resizing');
+          document.body.style.cursor = '';
+          document.body.style.userSelect = '';
+          document.removeEventListener('mousemove', onMove);
+          document.removeEventListener('mouseup', onUp);
+        }
+
+        document.addEventListener('mousemove', onMove);
+        document.addEventListener('mouseup', onUp);
+      });
+    }
+
+    function scrollToTaskByUid(uid) {
+      const bodyVp = document.getElementById('gantt-body-viewport');
+      const bar = document.querySelector(`#gantt-grid [data-task-uid="${uid}"]`);
+      if (!bar) {
+        showToast('此任務目前可能被收合，請先展開母任務');
+        return;
+      }
+      const left = parseFloat(bar.style.left) || 0;
+      const top = parseFloat(bar.style.top) || 0;
+      const targetLeft = Math.max(0, left - bodyVp.clientWidth * 0.25);
+      const targetTop = Math.max(0, top - bodyVp.clientHeight * 0.35);
+
+      bodyVp.scrollTo({ left: targetLeft, top: targetTop, behavior: 'smooth' });
+
+      bar.classList.remove('gantt-bar-pulse');
+      void bar.offsetWidth;
+      bar.classList.add('gantt-bar-pulse');
+    }
+
+    function scrollToSelectedTask() {
+      if (!state.selectedId) {
+        showToast('請先點選左側任一任務');
+        return;
+      }
+      scrollToTaskByUid(state.selectedId);
+    }
+
+    function selectAndScrollToTask(uid) {
+      state.selectedId = uid;
+      updateToolbarUI();
+      renderTable();
+      renderGantt();
+      scrollToTaskByUid(uid);
+    }
+
+    function scrollToToday() {
+      const bodyVp = document.getElementById('gantt-body-viewport');
+      const line = document.querySelector('#gantt-grid [data-today-line="true"]');
+      if (!line) {
+        showToast('今日不在目前專案時間範圍內');
+        return;
+      }
+      const left = parseFloat(line.style.left) || 0;
+      bodyVp.scrollTo({ left: Math.max(0, left - bodyVp.clientWidth * 0.4), behavior: 'smooth' });
+      showToast('已捲動至今日紅線');
+    }
+
+    function setupShortcuts() {
+      document.addEventListener('keydown', function (e) {
+        if (e.ctrlKey && e.shiftKey && e.key === 'F5') {
+          e.preventDefault();
+          scrollToSelectedTask();
+        }
+      });
+    }
+
+    // =========================================================
+    // 9. Microsoft Project (.xml) 雙向匯入與匯出（含 <Active> 與 <Notes>）
+    // =========================================================
+    function getXmlDirectChild(parent, localName) {
+      if (!parent || !parent.children) return null;
+      for (let i = 0; i < parent.children.length; i++) {
+        if (parent.children[i].localName === localName) return parent.children[i];
+      }
+      return null;
+    }
+
+    function getXmlDirectChildren(parent, localName) {
+      const result = [];
+      if (!parent || !parent.children) return result;
+      for (let i = 0; i < parent.children.length; i++) {
+        if (parent.children[i].localName === localName) result.push(parent.children[i]);
+      }
+      return result;
+    }
+
+    function getXmlChildText(parent, localName, fallback) {
+      const el = getXmlDirectChild(parent, localName);
+      return el && el.textContent !== null ? el.textContent.trim() : (fallback || '');
+    }
+
+    function parseISODurationToDays(isoStr, minutesPerDay) {
+      if (!isoStr) return null;
+      const m = String(isoStr).trim().match(/^P(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+(?:\.\d+)?)S)?)?$/i);
+      if (!m) return null;
+      const days = parseInt(m[1] || '0', 10);
+      const hours = parseInt(m[2] || '0', 10);
+      const mins = parseInt(m[3] || '0', 10);
+      const secs = parseFloat(m[4] || '0');
+      const totalMinutes = days * minutesPerDay + hours * 60 + mins + secs / 60;
+      if (totalMinutes <= 0) return 1;
+      return Math.max(1, Math.round(totalMinutes / minutesPerDay));
+    }
+
+    function escapeXml(str) {
+      if (str === null || str === undefined) return '';
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&apos;');
+    }
+
+    function importMSProjectXML(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+
+      const reader = new FileReader();
+      reader.onload = function (e) {
+        try {
+          const parser = new DOMParser();
+          const doc = parser.parseFromString(e.target.result, 'application/xml');
+          if (doc.getElementsByTagName('parsererror').length > 0) {
+            showToast('❌ XML 檔案格式錯誤，無法解析');
+            return;
+          }
+
+          const root = doc.documentElement;
+          if (!root || root.localName !== 'Project') {
+            showToast('❌ 非標準 Microsoft Project XML 檔案');
+            return;
+          }
+
+          const projTitle = getXmlChildText(root, 'Title') || getXmlChildText(root, 'Name') || file.name.replace(/\.xml$/i, '');
+          const minutesPerDay = Math.max(60, parseInt(getXmlChildText(root, 'MinutesPerDay', '480'), 10) || 480);
+
+          const tasksNode = getXmlDirectChild(root, 'Tasks');
+          if (!tasksNode) {
+            showToast('❌ 找不到 <Tasks> 節點');
+            return;
+          }
+
+          const rawTaskNodes = getXmlDirectChildren(tasksNode, 'Task');
+          const parsedRaw = rawTaskNodes
+            .filter(node => getXmlChildText(node, 'IsNull', '0') !== '1')
+            .map(node => ({
+              node,
+              xmlUid: getXmlChildText(node, 'UID'),
+              name: getXmlChildText(node, 'Name'),
+              outlineLevel: parseInt(getXmlChildText(node, 'OutlineLevel', '1'), 10)
+            }))
+            .filter(item => item.name !== '' || item.xmlUid !== '');
+
+          const hasNonZeroLevel = parsedRaw.some(item => item.outlineLevel > 0);
+          const filteredRaw = hasNonZeroLevel ? parsedRaw.filter(item => item.outlineLevel > 0) : parsedRaw;
+
+          if (filteredRaw.length === 0) {
+            showToast('⚠️ 找不到可匯入的有效任務列');
+            return;
+          }
+
+          const uidToNewId = {};
+          filteredRaw.forEach((item, idx) => {
+            if (item.xmlUid) uidToNewId[item.xmlUid] = idx + 1;
+          });
+
+          const typeCodeMap = { '0': 'FF', '1': 'FS', '2': 'SF', '3': 'SS' };
+          const lagUnitPerDay = minutesPerDay * 10;
+          let totalLinks = 0;
+
+          const importedTasks = filteredRaw.map((item, idx) => {
+            const node = item.node;
+            const level = Math.max(0, (isNaN(item.outlineLevel) ? 1 : item.outlineLevel) - 1);
+            const startRaw = getXmlChildText(node, 'Start');
+            const finishRaw = getXmlChildText(node, 'Finish');
+            const start = startRaw ? startRaw.slice(0, 10) : getRelativeDate(0);
+            const end = finishRaw ? finishRaw.slice(0, 10) : '';
+
+            let duration = parseISODurationToDays(getXmlChildText(node, 'Duration'), minutesPerDay);
+            if (!duration) {
+              duration = (start && end) ? calcDuration(start, end, state.calendarMode) : 1;
+            }
+            const progress = Math.min(100, Math.max(0, parseInt(getXmlChildText(node, 'PercentComplete', '0'), 10) || 0));
+            const activeVal = getXmlChildText(node, 'Active', '1');
+            const inactive = activeVal === '0';
+            const notes = getXmlChildText(node, 'Notes', '');
+
+            const predNodes = getXmlDirectChildren(node, 'PredecessorLink');
+            const predList = [];
+            predNodes.forEach(pNode => {
+              const predUid = getXmlChildText(pNode, 'PredecessorUID');
+              const mappedId = uidToNewId[predUid];
+              if (!mappedId || mappedId === idx + 1) return;
+              const type = typeCodeMap[getXmlChildText(pNode, 'Type', '1')] || 'FS';
+              const linkLagRaw = parseInt(getXmlChildText(pNode, 'LinkLag', '0'), 10) || 0;
+              const lagDays = Math.round(linkLagRaw / lagUnitPerDay);
+              predList.push({ id: mappedId, type, lag: lagDays });
+              totalLinks++;
+            });
+
+            return {
+              uid: `xml_${Date.now()}_${idx + 1}`,
+              name: item.name || `未命名任務 ${idx + 1}`,
+              level,
+              duration,
+              start,
+              end,
+              pred: formatPredList(predList),
+              progress,
+              collapsed: false,
+              inactive,
+              notes
+            };
+          });
+
+          state.projectName = projTitle;
+          state.tasks = importedTasks;
+          state.selectedId = null;
+          state.editingNameUid = null;
+          state.editingNoteUid = null;
+          renderAll();
+          showToast(`✅ 成功匯入 ${importedTasks.length} 筆任務、${totalLinks} 條相依性`);
+        } catch (err) {
+          showErrorBanner('匯入 XML 失敗：' + (err.message || err));
+        }
+      };
+
+      reader.readAsText(file, 'UTF-8');
+      event.target.value = '';
+    }
+
+    function exportMSProjectXML() {
+      recalculateAll();
+      const nowIso = new Date().toISOString().slice(0, 19);
+      const isCalMode = state.calendarMode === 'calendar';
+      const minutesPerDay = 480;
+      const minutesPerWeek = isCalMode ? 3360 : 2400;
+
+      let projMinStart = null, projMaxEnd = null, totalLeafDur = 0, weightedProg = 0;
+      state.tasks.forEach(t => {
+        if (t._isParent || t.inactive) return;
+        const s = parseDate(t.start);
+        const e = parseDate(t.end);
+        if (s && (!projMinStart || s < projMinStart)) projMinStart = s;
+        if (e && (!projMaxEnd || e > projMaxEnd)) projMaxEnd = e;
+        totalLeafDur += t.duration;
+        weightedProg += t.duration * (t.progress || 0);
+      });
+
+      const projStartStr = projMinStart ? formatDate(projMinStart) : getRelativeDate(0);
+      const projEndStr = projMaxEnd ? formatDate(projMaxEnd) : projStartStr;
+      const projTotalDays = calcDuration(projStartStr, projEndStr, state.calendarMode);
+      const projProgress = totalLeafDur > 0 ? Math.round(weightedProg / totalLeafDur) : 0;
+
+      let weekDaysXml = '';
+      for (let dayType = 1; dayType <= 7; dayType++) {
+        const isWorking = isCalMode ? true : (dayType !== 1 && dayType !== 7);
+        weekDaysXml += isWorking
+          ? `\n        <WeekDay><DayType>${dayType}</DayType><DayWorking>1</DayWorking><WorkingTimes><WorkingTime><FromTime>08:00:00</FromTime><ToTime>12:00:00</ToTime></WorkingTime><WorkingTime><FromTime>13:00:00</FromTime><ToTime>17:00:00</ToTime></WorkingTime></WorkingTimes></WeekDay>`
+          : `\n        <WeekDay><DayType>${dayType}</DayType><DayWorking>0</DayWorking></WeekDay>`;
+      }
+
+      const typeToCode = { FF: 0, FS: 1, SF: 2, SS: 3 };
+      let tasksXml = `
+    <Task>
+      <UID>0</UID><ID>0</ID><Name>${escapeXml(state.projectName || '營造工程排程')}</Name>
+      <Active>1</Active><Type>1</Type><IsNull>0</IsNull><WBS>0</WBS><OutlineNumber>0</OutlineNumber><OutlineLevel>0</OutlineLevel>
+      <Start>${projStartStr}T08:00:00</Start><Finish>${projEndStr}T17:00:00</Finish>
+      <Duration>PT${projTotalDays * 8}H0M0S</Duration><DurationFormat>7</DurationFormat>
+      <Milestone>0</Milestone><Summary>1</Summary><PercentComplete>${projProgress}</PercentComplete>
+    </Task>`;
+
+      state.tasks.forEach(t => {
+        const startStr = t.start || projStartStr;
+        const endStr = t.end || startStr;
+        const durDays = Math.max(0, parseInt(t.duration, 10) || 0);
+        const activeFlag = t.inactive ? 0 : 1;
+        const notesXml = t.notes ? `\n      <Notes>${escapeXml(t.notes)}</Notes>` : '';
+
+        let predLinksXml = '';
+        if (!t._isParent && t.pred) {
+          parsePredString(t.pred).forEach(p => {
+            const typeCode = typeToCode[p.type] !== undefined ? typeToCode[p.type] : 1;
+            const linkLag = (parseInt(p.lag, 10) || 0) * 4800;
+            predLinksXml += `\n      <PredecessorLink><PredecessorUID>${p.id}</PredecessorUID><Type>${typeCode}</Type><CrossProject>0</CrossProject><LinkLag>${linkLag}</LinkLag><LagFormat>7</LagFormat></PredecessorLink>`;
+          });
+        }
+        tasksXml += `
+    <Task>
+      <UID>${t._id}</UID><ID>${t._id}</ID><Name>${escapeXml(t.name)}</Name>
+      <Active>${activeFlag}</Active><Type>0</Type><IsNull>0</IsNull><WBS>${escapeXml(t._wbs)}</WBS><OutlineNumber>${escapeXml(t._wbs)}</OutlineNumber><OutlineLevel>${t.level + 1}</OutlineLevel>
+      <Start>${startStr}T08:00:00</Start><Finish>${endStr}T17:00:00</Finish>
+      <Duration>PT${durDays * 8}H0M0S</Duration><DurationFormat>7</DurationFormat>
+      <Milestone>${durDays === 0 ? 1 : 0}</Milestone><Summary>${t._isParent ? 1 : 0}</Summary><PercentComplete>${t.progress || 0}</PercentComplete>${notesXml}${predLinksXml}
+    </Task>`;
+      });
+
+      const xmlContent = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Project xmlns="http://schemas.microsoft.com/project">
+  <Name>${escapeXml(state.projectName || '營造工程排程')}.xml</Name>
+  <Title>${escapeXml(state.projectName || '營造工程排程')}</Title>
+  <CreationDate>${nowIso}</CreationDate>
+  <LastSaved>${nowIso}</LastSaved>
+  <ScheduleFromStart>1</ScheduleFromStart>
+  <StartDate>${projStartStr}T08:00:00</StartDate>
+  <FinishDate>${projEndStr}T17:00:00</FinishDate>
+  <CalendarUID>1</CalendarUID>
+  <DefaultStartTime>08:00:00</DefaultStartTime>
+  <DefaultFinishTime>17:00:00</DefaultFinishTime>
+  <MinutesPerDay>${minutesPerDay}</MinutesPerDay>
+  <MinutesPerWeek>${minutesPerWeek}</MinutesPerWeek>
+  <DaysPerMonth>20</DaysPerMonth>
+  <Calendars>
+    <Calendar>
+      <UID>1</UID><Name>${isCalMode ? '日曆天(全年無休)' : '標準(週休二日)'}</Name><IsBaseCalendar>1</IsBaseCalendar>
+      <WeekDays>${weekDaysXml}
+      </WeekDays>
+    </Calendar>
+  </Calendars>
+  <Tasks>${tasksXml}
+  </Tasks>
+</Project>`;
+
+      downloadBlob(xmlContent, 'application/xml;charset=utf-8;', `${state.projectName || '營造排程'}_MSProject.xml`);
+      showToast(`📤 已匯出 ${state.projectName || '營造排程'}_MSProject.xml`);
+    }
+
+    // =========================================================
+    // 10. JSON / CSV / localStorage / 捲動同步與安全初始化
+    // =========================================================
+    function downloadBlob(content, mime, filename) {
+      const blob = new Blob([content], { type: mime });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    function saveToLocalStorage() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify({
+          projectName: state.projectName,
+          calendarMode: state.calendarMode,
+          zoom: state.zoom,
+          columnOrder: state.columnOrder,
+          colWidths: state.colWidths,
+          tasks: state.tasks.map(({ _id, _idx, _wbs, _isParent, _effectiveInactive, ...rest }) => rest)
+        }));
+      } catch (e) {}
+    }
+
+    function loadFromLocalStorage() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return false;
+        const data = JSON.parse(raw);
+        if (data && Array.isArray(data.tasks) && data.tasks.length > 0) {
+          state.projectName = data.projectName || state.projectName;
+          state.calendarMode = data.calendarMode === 'calendar' ? 'calendar' : 'work';
+          state.zoom = ['day', 'week', 'month'].includes(data.zoom) ? data.zoom : 'day';
+          if (Array.isArray(data.columnOrder)) {
+            const validOrder = data.columnOrder.filter(k => DEFAULT_COL_ORDER.includes(k));
+            const missing = DEFAULT_COL_ORDER.filter(k => !validOrder.includes(k));
+            state.columnOrder = validOrder.concat(missing);
+          } else {
+            state.columnOrder = DEFAULT_COL_ORDER.slice();
+          }
+          state.colWidths = Object.assign({}, DEFAULT_COL_WIDTHS, data.colWidths || {});
+          state.tasks = data.tasks;
+          return true;
+        }
+      } catch (e) {
+        try { localStorage.removeItem(STORAGE_KEY); } catch (err) {}
+      }
+      return false;
+    }
+
+    function resetDemoData() {
+      state.projectName = '集合住宅新建工程';
+      state.calendarMode = 'work';
+      state.zoom = 'day';
+      state.selectedId = null;
+      state.editingNameUid = null;
+      state.editingNoteUid = null;
+      state.columnOrder = DEFAULT_COL_ORDER.slice();
+      state.colWidths = Object.assign({}, DEFAULT_COL_WIDTHS);
+      state.tasks = createDefaultTasks();
+      renderAll();
+      showToast('已重設為 4 層深度集合住宅工程範例');
+    }
+
+    function saveJSON() {
+      const json = JSON.stringify({
+        projectName: state.projectName,
+        calendarMode: state.calendarMode,
+        tasks: state.tasks.map(({ _id, _idx, _wbs, _isParent, _effectiveInactive, ...rest }) => rest)
+      }, null, 2);
+      downloadBlob(json, 'application/json;charset=utf-8;', `${state.projectName || '營造排程'}.json`);
+      showToast('已下載 JSON 排程檔');
+    }
+
+    function loadJSON(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = function (e) {
+        try {
+          const data = JSON.parse(e.target.result);
+          if (data && Array.isArray(data.tasks) && data.tasks.length > 0) {
+            state.projectName = data.projectName || state.projectName;
+            state.calendarMode = data.calendarMode === 'calendar' ? 'calendar' : 'work';
+            state.tasks = data.tasks;
+            state.selectedId = null;
+            state.editingNameUid = null;
+            state.editingNoteUid = null;
+            renderAll();
+            showToast('成功讀取 JSON 排程檔');
+          } else {
+            showToast('檔案格式不符');
+          }
+        } catch (err) {
+          showToast('讀取 JSON 失敗');
+        }
+      };
+      reader.readAsText(file, 'UTF-8');
+      event.target.value = '';
+    }
+
+    function exportCSV() {
+      let csv = '\uFEFFID,WBS編號,階層,任務名稱,類型,非作用中,工期(天),開始日期,完成日期,前置任務,進度(%),備註\n';
+      state.tasks.forEach(t => {
+        const indent = '　'.repeat(t.level);
+        const typeStr = t._isParent ? '父任務(摘要)' : '子任務';
+        const inactiveStr = t.inactive ? '是' : '否';
+        const safeName = `"${(indent + t.name).replace(/"/g, '""')}"`;
+        const safeNotes = `"${(t.notes || '').replace(/"/g, '""')}"`;
+        csv += `${t._id},"${t._wbs}",${t.level},${safeName},${typeStr},${inactiveStr},${t.duration},${t.start},${t.end},"${t.pred || ''}",${t.progress},${safeNotes}\n`;
+      });
+      downloadBlob(csv, 'text/csv;charset=utf-8;', `${state.projectName || '營造排程'}.csv`);
+      showToast('已匯出 CSV（含非作用中與備註欄位）');
+    }
+
+    function escapeHtml(str) {
+      if (str === null || str === undefined) return '';
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    let toastTimer = null;
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      if (!el) return;
+      el.textContent = msg;
+      el.classList.add('show');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => el.classList.remove('show'), 2800);
+    }
+
+    function setupScrollSync() {
+      const leftVp = document.getElementById('left-table-viewport');
+      const ganttBody = document.getElementById('gantt-body-viewport');
+      const ganttHeader = document.getElementById('gantt-header-viewport');
+      let isSyncingLeft = false;
+      let isSyncingRight = false;
+
+      leftVp.addEventListener('scroll', () => {
+        if (!isSyncingLeft) {
+          isSyncingRight = true;
+          ganttBody.scrollTop = leftVp.scrollTop;
+        }
+        isSyncingLeft = false;
+      });
+
+      ganttBody.addEventListener('scroll', () => {
+        ganttHeader.scrollLeft = ganttBody.scrollLeft;
+        if (!isSyncingRight) {
+          isSyncingLeft = true;
+          leftVp.scrollTop = ganttBody.scrollTop;
+        }
+        isSyncingRight = false;
+      });
+    }
+
+    function init() {
+      try {
+        document.getElementById('project-name-input').addEventListener('input', (e) => {
+          state.projectName = e.target.value;
+          saveToLocalStorage();
+        });
+
+        if (!loadFromLocalStorage()) {
+          state.tasks = createDefaultTasks();
+        }
+
+        setupScrollSync();
+        setupGanttPanning();
+        setupSplitResizer();
+        setupShortcuts();
+        renderAll();
+      } catch (err) {
+        showErrorBanner(err && err.message ? err.message : String(err));
+        try {
+          state.tasks = createDefaultTasks();
+          renderAll();
+        } catch (fallbackErr) {
+          showErrorBanner('回退載入仍失敗：' + (fallbackErr.message || fallbackErr));
+        }
+      }
+    }
+
+    window.addEventListener('DOMContentLoaded', init);
+  </script>
+</body>
+</html>
