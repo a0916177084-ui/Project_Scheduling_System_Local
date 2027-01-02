@@ -1,4 +1,4 @@
-# 🏗️ 營造工程輕量排程系統（離線完整版）
+# 🏗️ 專案工程排程系統（離線完整版）
 
 ![Version](https://img.shields.io/badge/版本-v8.0_Offline-2563eb?style=flat-square)
 ![Zero Dependency](https://img.shields.io/badge/架構-單一_HTML_零外部依賴-059669?style=flat-square)
